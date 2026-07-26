@@ -12,7 +12,7 @@ subscriptions you already pay for.
 [Findings](https://proofofwork-agency.github.io/sublet/docs/findings)
 
 [![docs](https://img.shields.io/badge/docs-github.io-1f6feb)](https://proofofwork-agency.github.io/sublet/)
-[![tests](https://img.shields.io/badge/tests-130%20passing-2ea043)](#development)
+[![tests](https://img.shields.io/badge/tests-140%20passing-2ea043)](#development)
 [![runtime deps](https://img.shields.io/badge/runtime%20deps-0-2ea043)](#)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
@@ -52,11 +52,16 @@ Bun + TypeScript. **Zero runtime dependencies.**
 
 ## Quick start
 
+Published to GitHub Packages. With a token carrying `read:packages`:
+
 ```bash
-bun install
-bun run doctor    # check every credential, probe every backend
-bun run serve     # 127.0.0.1:8788
+echo "@proofofwork-agency:registry=https://npm.pkg.github.com" >> ~/.npmrc
+bun add @proofofwork-agency/sublet
+bunx sublet doctor    # check every credential, probe every backend
+bunx sublet serve     # 127.0.0.1:8788
 ```
+
+Or from a checkout: `bun install && bun run serve`.
 
 No configuration. It reads the credentials your CLIs already wrote — **read-only,
 never written back**.
@@ -184,7 +189,7 @@ a warning: the process holds live subscription credentials.
 ## Development
 
 ```bash
-bun run check     # typecheck + 130 tests, no network
+bun run check     # typecheck + 140 tests, no network
 bun run matrix    # live: every model × route × capability
 bun run probe     # capability probe (spends a little quota)
 ```

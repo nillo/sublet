@@ -21,6 +21,27 @@ Environment variables, with CLI flags layered over them.
 | `SUBLET_REASONING_BUDGET_GUARD` | — | on (`0` disables) |
 | `SUBLET_MAX_BODY_BYTES` | — | 2 MiB |
 
+## Benchmark mode
+
+Two variables matter whenever a run's *results* are going to be published:
+
+```bash
+SUBLET_DEFAULT_MODEL= SUBLET_METERED_FALLBACK=0 bun run serve
+```
+
+By default an unknown model id is served on the default model, with
+`substituted_for` set in the response. That is the right behaviour for an app
+whose model list predates this proxy, and the wrong behaviour for a benchmark:
+most clients send `model` and never read it back, so the substitution is
+invisible and a rating gets published for a model that never ran. An empty
+`SUBLET_DEFAULT_MODEL` turns that case into a 400, and `SUBLET_METERED_FALLBACK=0`
+removes any fall-through to billed OpenRouter.
+
+Every response carries `sublet.backend`, `sublet.upstream_model` and
+`sublet.provider_pinned`, so a harness can record per call which route actually
+answered — `x-ai/grok-4.5` on a subscription and the same id metered are
+different entrants, and only the response says which one you got.
+
 ## Exposing it beyond localhost
 
 ```bash

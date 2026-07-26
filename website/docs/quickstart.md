@@ -13,12 +13,24 @@ logged in.
 
 ## Install and run
 
+From the private package registry, once your `~/.npmrc` carries a GitHub token
+with `read:packages`:
+
+```bash
+echo "@proofofwork-agency:registry=https://npm.pkg.github.com" >> ~/.npmrc
+bun add @proofofwork-agency/sublet
+bunx sublet doctor    # check every credential, probe every backend
+bunx sublet serve     # 127.0.0.1:8788
+```
+
+Or from a checkout:
+
 ```bash
 git clone https://github.com/proofofwork-agency/sublet.git
 cd sublet
 bun install
-bun run doctor    # check every credential, probe every backend
-bun run serve     # 127.0.0.1:8788
+bun run doctor
+bun run serve
 ```
 
 There is nothing to configure. `sublet` reads the credentials your CLIs already

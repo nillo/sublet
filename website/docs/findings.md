@@ -193,3 +193,82 @@ emitting faithfully so third-party model pickers work:
 - `supported_parameters` is how clients decide whether to send `temperature` at
   all — so populating it honestly per backend is what makes arbitrary apps behave
   correctly.
+
+## Token refresh destroys credentials if you drop the rotation
+
+`doctor` reports whether a refresh token still works, and the only honest way to
+answer that is to use it. Both providers here invalidate a refresh token the
+moment it is redeemed — which the first implementation assumed was not the case:
+
+```
+codex  "Your refresh token has already been used to generate a new access token."
+grok   "Refresh token has been revoked"
+```
+
+The probe performed a real refresh, received the rotated replacement, and threw
+it away. So every health check consumed the credential and left nothing in its
+place; the store file was never even created, and the next run reported a dead
+token that the previous run had killed. It cost two re-logins in one afternoon
+before the pattern was visible.
+
+**A probe that consumes a rotating credential must persist what it receives**,
+exactly as the request path does. There is no read-only way to test a refresh.
+
+### Precedence between the CLI's copy and ours
+
+Both files hold a credential and they can disagree, so one has to win.
+
+The first rule compared expiry, and it was wrong in a way that only shows up
+after a re-login. Both credentials carry roughly a 6-hour window, so a refresh at
+20:00 expires at 02:00 while a login at 20:23 expires at 02:23 — the refresh is
+newer, and the login expires later. Comparing expiry therefore discards the
+current token and restores a consumed one. It took the backend down within the
+hour.
+
+Recency is the question, and expiry does not answer it. The access tokens are
+JWTs, so `iat` states when the CLI obtained its copy and `refreshedAt` states
+when we obtained ours:
+
+| situation | winner |
+|---|---|
+| CLI `iat` is later than our `refreshedAt` | the CLI — the user re-authenticated |
+| our `refreshedAt` is later | ours — we refreshed after the last login |
+| no `iat` available | ours — see below |
+
+The tie-break when recency is unknowable is asymmetric on purpose: keeping a
+stale entry costs one recoverable 401, while discarding a good refreshed token
+breaks every call until someone logs in again.
+
+Verified by running `doctor` three times back to back and checking, after each
+run, both that the store held a *different* refresh token and that resolution
+still preferred it. Two consecutive passes are not enough evidence — the earlier
+defect survived exactly that test and broke on the third.
+
+## Structured output degrades in two steps, and both were measured
+
+`glm-4.6` is the model with no schema-guided path, and the useful finding is how
+narrow that is. Measured directly:
+
+| request | result |
+|---|---|
+| `response_format: json_schema` | HTTP 400 from the proxy, naming the alternatives |
+| `response_format: json_object` | 200, `{"city":"Utrecht","temp_c":14}` first try |
+| forced `tool_choice`, 2048 tokens | 502 — reasoning consumed the whole budget |
+| forced `tool_choice`, 8192 tokens | no answer within five minutes |
+
+So "GLM-4.6 has no structured output" is too broad a claim: what it lacks is the
+*guarantee*, not the ability to emit JSON. Chat, streaming and ordinary tool
+calls all pass.
+
+That matters because a 400 is not merely an error — it is the signal a client
+uses to fall back. Walking the sequence a consumer actually implements (strict
+schema, then `json_object` on a 400, then validate locally) recovers cleanly:
+
+```
+1. strict schema        -> HTTP 400   no working structured-output path
+2. repair (json_object) -> HTTP 200   {"city": "Utrecht", "temp_c": 14}   valid
+```
+
+Which is why the proxy never quietly downgrades a schema request itself. If it
+did, the client's own repair accounting would report a success that never
+happened.

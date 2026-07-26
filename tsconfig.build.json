@@ -1,0 +1,19 @@
+{
+  // Declaration emit for the published package.
+  //
+  // The root tsconfig deliberately type-checks src, test and scripts together,
+  // with rootDir "." so those three trees keep their relative layout. Emitting
+  // declarations through it puts the public types at dist/src/index.d.ts —
+  // where package.json's `types` does not point — and ships dist/test and
+  // dist/scripts to consumers. Both were true of the first build.
+  //
+  // So the build narrows to src alone and roots there, which flattens the
+  // output to dist/index.d.ts and leaves the dev trees out of the tarball.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src"],
+  "exclude": ["dist", "node_modules", "test", "scripts"]
+}
