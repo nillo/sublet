@@ -268,6 +268,17 @@ export function getCredential(backend: BackendId): Credential {
     // A previously-refreshed token in our own store beats the CLI's copy, which
     // may be older — but only while it is still valid.
     const stored = readStored(backend);
+    // A re-login writes a credential that outlives the one we saved. When the
+    // CLI's expiry is the later of the two, the user has re-authenticated since
+    // we stored ours, and our copy belongs to a superseded — often revoked —
+    // token family. Preferring it then makes `grok login` look like it did
+    // nothing: the proxy keeps 401ing on a token the user just replaced, with
+    // nothing on screen to explain why. Drop ours and take the CLI's.
+    if (stored && credential.expiresAt != null && credential.expiresAt > stored.expiresAt) {
+      clearStored(backend);
+      cache.set(backend, credential);
+      return credential;
+    }
     const merged = stored && !needsRefresh(stored.expiresAt)
       ? {
           ...credential,
