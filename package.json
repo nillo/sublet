@@ -27,7 +27,7 @@
     "url": "https://github.com/proofofwork-agency/sublet/issues"
   },
   "author": "ProofOfWork Agency (https://github.com/proofofwork-agency)",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "packageManager": "bun@1.3.14",
   "engines": {
@@ -45,7 +45,9 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE",
+    "DISCLAIMER.md"
   ],
   "scripts": {
     "build": "bun run clean && bun build ./src/cli.ts ./src/index.ts --root ./src --outdir ./dist --target bun && bun run build:types",

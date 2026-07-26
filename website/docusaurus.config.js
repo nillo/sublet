@@ -71,12 +71,15 @@ const config = {
             title: "More",
             items: [
               { label: "Findings", to: "/docs/findings" },
+              { label: "License & disclaimer", to: "/docs/license" },
               { label: "GitHub", href: `https://github.com/${ORG}/${REPO}` },
               { label: "ProofOfWork Agency", href: `https://github.com/${ORG}` },
             ],
           },
         ],
-        copyright: `MIT © ${new Date().getFullYear()} ProofOfWork Agency.`,
+        copyright:
+          `Apache-2.0 © ${new Date().getFullYear()} ProofOfWork Agency. ` +
+          `Not affiliated with Anthropic, OpenAI, Z.ai, xAI or OpenRouter.`,
       },
       prism: {
         theme: themes.github,

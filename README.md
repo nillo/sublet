@@ -14,7 +14,7 @@ subscriptions you already pay for.
 [![docs](https://img.shields.io/badge/docs-github.io-1f6feb)](https://proofofwork-agency.github.io/sublet/)
 [![tests](https://img.shields.io/badge/tests-130%20passing-2ea043)](#development)
 [![runtime deps](https://img.shields.io/badge/runtime%20deps-0-2ea043)](#)
-[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 </div>
 
@@ -38,11 +38,17 @@ your app ──OpenAI ─────┐                    ┌──▶ Claude 
 Bun + TypeScript. **Zero runtime dependencies.**
 
 > [!IMPORTANT]
-> Anthropic and OpenAI subscription terms cover use through their own clients,
-> and z.ai's coding plan is scoped to a list of supported tools. Replaying those
-> credentials from a proxy is outside intended use and carries account risk.
+> **Read [DISCLAIMER.md](DISCLAIMER.md) before using this.**
+>
+> Coding-plan subscriptions are generally sold for use through the provider's own
+> client. Using those credentials from another program may fall outside your
+> plan's terms and can result in rate limiting, suspension, or termination of
+> your account. **You are responsible for your own compliance** — this project is
+> not affiliated with or endorsed by any provider, and is supplied without
+> warranty of any kind.
+>
 > `sublet` binds to loopback and refuses to expose itself without a token for
-> exactly that reason. Your call.
+> exactly that reason.
 
 ## Quick start
 
@@ -180,4 +186,8 @@ Tests are keyless and contact no upstream.
 
 ## License
 
-MIT © [ProofOfWork Agency](https://github.com/proofofwork-agency)
+[Apache License 2.0](LICENSE) © [ProofOfWork Agency](https://github.com/proofofwork-agency).
+See [NOTICE](NOTICE) for trademark and affiliation statements, and
+[DISCLAIMER.md](DISCLAIMER.md) for the conditions that accompany use.
+
+Not affiliated with or endorsed by Anthropic, OpenAI, Z.ai, xAI or OpenRouter.

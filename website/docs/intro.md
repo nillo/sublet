@@ -23,11 +23,14 @@ your app ──OpenAI ─────┐                    ┌──▶ Claude 
 ```
 
 :::warning Read this before you use it
-Anthropic and OpenAI subscription terms cover use through their own clients, and
-z.ai's coding plan is scoped to a list of supported tools. Replaying those
-credentials from a proxy is outside intended use and carries account risk.
+Coding-plan subscriptions are generally sold for use through the provider's own
+client. Using those credentials from another program may fall outside your plan's
+terms and can result in rate limiting, suspension or termination of your account.
+**You are responsible for your own compliance.**
+
 `sublet` binds to loopback and refuses to expose itself without a token for
-exactly that reason. Your call.
+exactly that reason. It is not affiliated with or endorsed by any provider, and
+is supplied without warranty — see [License and disclaimer](/docs/license).
 :::
 
 ## One word, three meanings
