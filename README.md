@@ -50,13 +50,28 @@ Bun + TypeScript. **Zero runtime dependencies.**
 > `sublet` binds to loopback and refuses to expose itself without a token for
 > exactly that reason.
 
-## Quick start
+## Install
 
-Published to GitHub Packages. With a token carrying `read:packages`:
+`@proofofwork-agency/sublet` is published to **GitHub Packages** and is
+**private to the proofofwork-agency organisation** — it is not on the public npm
+registry, and `npm install` without the steps below will 404 rather than reach
+some other package of the same name.
+
+You need a GitHub token with the `read:packages` scope, and membership of the
+org. A classic PAT works; so does `gh auth token` if your CLI login already
+carries the scope.
 
 ```bash
 echo "@proofofwork-agency:registry=https://npm.pkg.github.com" >> ~/.npmrc
+echo "//npm.pkg.github.com/:_authToken=$(gh auth token)" >> ~/.npmrc
 bun add @proofofwork-agency/sublet
+```
+
+`~/.npmrc` then holds a live token, so keep it at mode 600. In CI, prefer
+`NODE_AUTH_TOKEN` with a job-scoped `packages: read` permission over writing the
+file.
+
+```bash
 bunx sublet doctor    # check every credential, probe every backend
 bunx sublet serve     # 127.0.0.1:8788
 ```
@@ -195,6 +210,31 @@ bun run probe     # capability probe (spends a little quota)
 ```
 
 Tests are keyless and contact no upstream.
+
+### Releasing
+
+Publishing goes to the org's private registry, so it needs `write:packages`
+rather than `read:packages`. `publishConfig` in `package.json` already points at
+GitHub Packages, so no registry flag is needed.
+
+```bash
+bun run check                      # never publish a red tree
+npm version patch                  # or minor / major
+bun run build
+npm pack --dry-run                 # confirm: dist + LICENSE/NOTICE/DISCLAIMER, nothing else
+npm publish
+git push --follow-tags
+```
+
+Two things are worth checking rather than assuming. `npm pack --dry-run` should
+list around 31 files — everything under `dist` plus the licence set. If
+`dist/test` or `dist/scripts` appear, the declaration build has picked up the
+root `tsconfig.json` instead of `tsconfig.build.json`, which also leaves
+`dist/index.d.ts` missing so consumers silently get no types. And a version can
+never be republished: `npm version` first, then publish.
+
+The build targets Bun (`--target bun`) and the CLI shebang is `#!/usr/bin/env
+bun`, so the package requires Bun at runtime — `engines.bun` says so.
 
 ## License
 
