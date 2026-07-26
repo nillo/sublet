@@ -83,8 +83,27 @@ interface TokenResponse {
   access_token?: string;
   refresh_token?: string;
   expires_in?: number;
-  error?: string;
+  // The OIDC spec says `error` is a string, and auth.x.ai obeys. OpenAI's
+  // endpoint returns an object instead, so this cannot be typed as a string
+  // without the failure text collapsing to "[object Object]" at the one moment
+  // an operator needs to read it.
+  error?: string | Record<string, unknown>;
   error_description?: string;
+}
+
+/** Render a token-endpoint failure as something an operator can act on. */
+export function describeTokenError(json: TokenResponse, rawBody: string): string {
+  const err = json.error;
+  if (err !== null && typeof err === "object") {
+    const parts = ["message", "type", "code"]
+      .map((k) => err[k])
+      .filter((v): v is string => typeof v === "string" && v.length > 0);
+    if (parts.length > 0) return parts.join(" · ");
+    return JSON.stringify(err).slice(0, 120);
+  }
+  if (json.error_description) return json.error_description;
+  if (typeof err === "string" && err.length > 0) return err;
+  return rawBody.slice(0, 120);
 }
 
 /**
@@ -125,7 +144,7 @@ async function postToken(
     throw overloaded(`${label} token endpoint returned a non-JSON response (HTTP ${response.status})`);
   }
   if (!response.ok || !json.access_token) {
-    const detail = json.error_description ?? json.error ?? text.slice(0, 120);
+    const detail = describeTokenError(json, text);
     if (response.status >= 500) throw overloaded(`${label} token endpoint error: ${detail}`);
     // 4xx from the token endpoint means the refresh token is genuinely dead.
     throw unauthorized(`${label} refresh token rejected: ${detail}`, "refresh_rejected");
@@ -238,9 +257,18 @@ export function resetRefreshState(): void {
  * that silently breaks a long run. Verified against both providers: an invalid
  * or revoked token answers 400 `invalid_grant`.
  *
- * Note this *consumes* a refresh where the provider rotates. Both providers we
- * target allow reuse (measured), so it is safe here, but it is deliberately not
- * called on the request path.
+ * This performs a real refresh, so it *consumes* the token wherever the
+ * provider rotates — and both of ours do, contrary to what this comment used to
+ * claim. Measured, from the endpoints themselves:
+ *
+ *   codex  "Your refresh token has already been used to generate a new access token."
+ *   grok   "Refresh token has been revoked"
+ *
+ * Believing reuse was allowed is what made this function destructive: it
+ * rotated the credential and dropped the replacement, so each `doctor` run
+ * burned the very thing it reported on and the next one found it dead. The
+ * result must therefore be persisted exactly as the request path persists it.
+ * It is still not called on the request path.
  */
 export async function probeRefreshToken(
   backend: BackendId,
@@ -250,6 +278,7 @@ export async function probeRefreshToken(
   if (!refresher) return { ok: false, detail: "no refresh flow for this backend" };
   try {
     const credential = await refresher(seed);
+    writeStored(backend, credential);
     const hours = Math.round((credential.expiresAt - Date.now()) / 3_600_000);
     return { ok: true, detail: `refresh works (new token valid ~${hours}h)` };
   } catch (error) {

@@ -17,7 +17,8 @@ import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { BackendId } from "../backends/types.ts";
-import { canRefresh, needsRefresh, readStored, refreshCredential, type RefreshSeed } from "./refresh.ts";
+import { canRefresh, clearStored, needsRefresh, readStored, refreshCredential, type RefreshSeed } from "./refresh.ts";
+import { ProxyError } from "../errors.ts";
 
 export interface Credential {
   backend: BackendId;
@@ -296,12 +297,52 @@ export function getCredential(backend: BackendId): Credential {
  * Backends call this rather than `getCredential` so a long-running proxy does
  * not start failing when a short-lived token lapses — Grok's is ~6 hours.
  */
+/**
+ * Refresh, and re-seed from the vendor CLI once if our own copy is rejected.
+ *
+ * Our stored refresh token can go stale without being dead. Both providers here
+ * rotate on use, and the vendor's own CLI keeps running alongside this proxy —
+ * so whenever the CLI refreshes first, the token we hold becomes one generation
+ * behind and the endpoint answers "this refresh token has already been used".
+ * Treating that as a dead credential would take the backend down until a human
+ * re-ran `codex login`, for a credential that is in fact perfectly alive.
+ *
+ * So on rejection we re-read the CLI's file — read-only, as always; this proxy
+ * never writes a vendor's credential file — and retry once with its token. Only
+ * when that is refused too is the credential genuinely gone, and only then does
+ * a 401 reach the caller.
+ */
+async function refreshOrReseed(
+  backend: BackendId,
+  credential: Credential,
+  seed: RefreshSeed,
+): Promise<Awaited<ReturnType<typeof refreshCredential>>> {
+  try {
+    return await refreshCredential(backend, seed);
+  } catch (error) {
+    const rejected = error instanceof ProxyError && error.code === "refresh_rejected";
+    if (!rejected) throw error;
+
+    let cliToken: string | undefined;
+    try {
+      cliToken = LOADERS[backend]().refresh?.refreshToken;
+    } catch {
+      throw error; // CLI file unreadable — the original rejection is the real news
+    }
+    // Same token means the CLI has not moved on either: genuinely revoked.
+    if (!cliToken || cliToken === seed.refreshToken) throw error;
+
+    clearStored(backend);
+    return refreshCredential(backend, { ...seed, refreshToken: cliToken });
+  }
+}
+
 export async function getFreshCredential(backend: BackendId): Promise<Credential> {
   const credential = getCredential(backend);
   if (!credential.refresh || !canRefresh(backend) || !needsRefresh(credential.expiresAt)) {
     return credential;
   }
-  const refreshed = await refreshCredential(backend, credential.refresh);
+  const refreshed = await refreshOrReseed(backend, credential, credential.refresh);
   const updated: Credential = {
     ...credential,
     token: refreshed.accessToken,
