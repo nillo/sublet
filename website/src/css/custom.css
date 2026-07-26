@@ -22,8 +22,34 @@
   --docusaurus-highlighted-code-line-bg: rgba(255, 255, 255, 0.1);
 }
 
+/* Infima's .hero--primary sets --ifm-hero-text-color to black, because it
+   assumes the hero sits on the light primary colour. This gradient is dark in
+   both themes, so the text colour has to be overridden with it — otherwise the
+   title renders black on dark navy and is effectively invisible. */
 .hero--primary {
+  --ifm-hero-text-color: #f0f6fc;
   background: linear-gradient(135deg, #0d1117 0%, #14304f 100%);
+  color: var(--ifm-hero-text-color);
+}
+
+.hero--primary .hero__subtitle {
+  color: #c9d7e6;
+}
+
+/* The outline button resolves to --ifm-font-color-base, which is near-black in
+   light mode and vanishes against this always-dark hero. Infima sets that
+   through a 0,5,0 selector, so matching its shape is what makes this win —
+   a shorter selector silently loses and only shows up in light mode. */
+.hero--primary
+  .button.button--secondary.button--outline:not(.button--active):not(:hover) {
+  color: #f0f6fc;
+  border-color: rgba(240, 246, 252, 0.5);
+}
+
+.hero--primary .button.button--secondary.button--outline:hover {
+  color: #0d1117;
+  background-color: #f0f6fc;
+  border-color: #f0f6fc;
 }
 
 /* Wide capability tables are the point of several pages — let them scroll
