@@ -1,0 +1,2840 @@
+{
+  "AgentActionBatchSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "schemaVersion": {
+        "type": "number",
+        "const": 1
+      },
+      "decisionId": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "observedSequence": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      },
+      "observedWorldTick": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 2147483647
+      },
+      "thoughts": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      },
+      "memo": {
+        "default": "",
+        "type": "string",
+        "maxLength": 600
+      },
+      "actions": {
+        "maxItems": 12,
+        "type": "array",
+        "items": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "move"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "queued": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type",
+                "actorIds",
+                "cellX",
+                "cellY",
+                "queued"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "move"
+                },
+                "groupName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "queued": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type",
+                "groupName",
+                "cellX",
+                "cellY",
+                "queued"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "attackMove"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "queued": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type",
+                "actorIds",
+                "cellX",
+                "cellY",
+                "queued"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "attackMove"
+                },
+                "groupName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "queued": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type",
+                "groupName",
+                "cellX",
+                "cellY",
+                "queued"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "attack"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                },
+                "targetActorId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                },
+                "queued": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type",
+                "actorIds",
+                "targetActorId",
+                "queued"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "deploy"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "actorIds"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "stop"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "actorIds"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "stop"
+                },
+                "groupName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                }
+              },
+              "required": [
+                "type",
+                "groupName"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "assignGroup"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "name",
+                "actorIds"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "queueMission"
+                },
+                "missionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "missionType": {
+                  "type": "string",
+                  "const": "sweep"
+                },
+                "missionVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "groupName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                },
+                "exploredPercentTarget": {
+                  "default": 85,
+                  "type": "integer",
+                  "minimum": 50,
+                  "maximum": 100
+                },
+                "abortLossPercent": {
+                  "default": 50,
+                  "type": "integer",
+                  "minimum": 10,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "type",
+                "missionId",
+                "missionType",
+                "missionVersion",
+                "groupName",
+                "exploredPercentTarget",
+                "abortLossPercent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "queueMission"
+                },
+                "missionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "missionType": {
+                  "type": "string",
+                  "const": "strike"
+                },
+                "missionVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "legs": {
+                  "minItems": 1,
+                  "maxItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "squad": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 24,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                      },
+                      "viaX": {
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      },
+                      "viaY": {
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      }
+                    },
+                    "required": [
+                      "squad",
+                      "viaX",
+                      "viaY"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "posture": {
+                  "default": "assault",
+                  "type": "string",
+                  "enum": [
+                    "assault",
+                    "raid"
+                  ]
+                },
+                "targetPriority": {
+                  "default": "any",
+                  "type": "string",
+                  "enum": [
+                    "any",
+                    "economy",
+                    "production",
+                    "defenses"
+                  ]
+                },
+                "abortLossPercent": {
+                  "default": 40,
+                  "type": "integer",
+                  "minimum": 10,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "type",
+                "missionId",
+                "missionType",
+                "missionVersion",
+                "cellX",
+                "cellY",
+                "legs",
+                "posture",
+                "targetPriority",
+                "abortLossPercent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "queueMission"
+                },
+                "missionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "missionType": {
+                  "type": "string",
+                  "const": "pincer"
+                },
+                "missionVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "legs": {
+                  "minItems": 2,
+                  "maxItems": 3,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "squad": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 24,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                      },
+                      "viaX": {
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      },
+                      "viaY": {
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      }
+                    },
+                    "required": [
+                      "squad",
+                      "viaX",
+                      "viaY"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "posture": {
+                  "default": "assault",
+                  "type": "string",
+                  "enum": [
+                    "assault",
+                    "raid"
+                  ]
+                },
+                "targetPriority": {
+                  "default": "any",
+                  "type": "string",
+                  "enum": [
+                    "any",
+                    "economy",
+                    "production",
+                    "defenses"
+                  ]
+                },
+                "abortLossPercent": {
+                  "default": 40,
+                  "type": "integer",
+                  "minimum": 10,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "type",
+                "missionId",
+                "missionType",
+                "missionVersion",
+                "cellX",
+                "cellY",
+                "legs",
+                "posture",
+                "targetPriority",
+                "abortLossPercent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "queueMission"
+                },
+                "missionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "missionType": {
+                  "type": "string",
+                  "const": "airStrike"
+                },
+                "missionVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "groupName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "sorties": {
+                  "default": 3,
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5
+                },
+                "targetPriority": {
+                  "default": "any",
+                  "type": "string",
+                  "enum": [
+                    "any",
+                    "economy",
+                    "production",
+                    "defenses"
+                  ]
+                },
+                "abortLossPercent": {
+                  "default": 50,
+                  "type": "integer",
+                  "minimum": 10,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "type",
+                "missionId",
+                "missionType",
+                "missionVersion",
+                "groupName",
+                "cellX",
+                "cellY",
+                "sorties",
+                "targetPriority",
+                "abortLossPercent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "queueMission"
+                },
+                "missionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "missionType": {
+                  "type": "string",
+                  "const": "pursue"
+                },
+                "missionVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "groupName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "maxChaseCells": {
+                  "default": 25,
+                  "type": "integer",
+                  "minimum": 5,
+                  "maximum": 60
+                },
+                "abortLossPercent": {
+                  "default": 30,
+                  "type": "integer",
+                  "minimum": 10,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "type",
+                "missionId",
+                "missionType",
+                "missionVersion",
+                "groupName",
+                "cellX",
+                "cellY",
+                "maxChaseCells",
+                "abortLossPercent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "queueMission"
+                },
+                "missionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "missionType": {
+                  "type": "string",
+                  "const": "reinforce"
+                },
+                "missionVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "groupName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                },
+                "destinationSquad": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                }
+              },
+              "required": [
+                "type",
+                "missionId",
+                "missionType",
+                "missionVersion",
+                "groupName",
+                "destinationSquad"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "queueMission"
+                },
+                "missionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "missionType": {
+                  "type": "string",
+                  "const": "reinforce"
+                },
+                "missionVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "groupName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "type",
+                "missionId",
+                "missionType",
+                "missionVersion",
+                "groupName",
+                "cellX",
+                "cellY"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "controlMission"
+                },
+                "missionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "missionVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "missionCommand": {
+                  "type": "string",
+                  "enum": [
+                    "pause",
+                    "resume",
+                    "cancel"
+                  ]
+                }
+              },
+              "required": [
+                "type",
+                "missionId",
+                "missionVersion",
+                "missionCommand"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "queueBuildPlan"
+                },
+                "planId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "version": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "reserveCash": {
+                  "default": 0,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "steps": {
+                  "minItems": 1,
+                  "maxItems": 8,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "item": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5
+                      }
+                    },
+                    "required": [
+                      "item",
+                      "count"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "planId",
+                "version",
+                "reserveCash",
+                "steps"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "controlBuildPlan"
+                },
+                "planId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "version": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "command": {
+                  "type": "string",
+                  "enum": [
+                    "pause",
+                    "resume",
+                    "cancel"
+                  ]
+                }
+              },
+              "required": [
+                "type",
+                "planId",
+                "version",
+                "command"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "startProduction"
+                },
+                "producerId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                },
+                "item": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5
+                },
+                "queued": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type",
+                "producerId",
+                "item",
+                "count",
+                "queued"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "placeBuilding"
+                },
+                "producerId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                },
+                "item": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "type",
+                "producerId",
+                "item",
+                "cellX",
+                "cellY"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "placeBuildingAuto"
+                },
+                "producerId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                },
+                "item": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "type",
+                "producerId",
+                "item"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "capture"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                },
+                "targetActorId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                },
+                "queued": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type",
+                "actorIds",
+                "targetActorId",
+                "queued"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cancelProduction"
+                },
+                "producerId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                },
+                "item": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5
+                }
+              },
+              "required": [
+                "type",
+                "producerId",
+                "item",
+                "count"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "setRallyPoint"
+                },
+                "producerId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "type",
+                "producerId",
+                "cellX",
+                "cellY"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "guard"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                },
+                "targetActorId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                }
+              },
+              "required": [
+                "type",
+                "actorIds",
+                "targetActorId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "guard"
+                },
+                "groupName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                },
+                "targetActorId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                }
+              },
+              "required": [
+                "type",
+                "groupName",
+                "targetActorId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "spyPlane"
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "type",
+                "cellX",
+                "cellY"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "setPolicy"
+                },
+                "autoReturnFire": {
+                  "type": "boolean"
+                },
+                "harvesterFlee": {
+                  "type": "boolean"
+                },
+                "rallyNewUnitsToDefense": {
+                  "type": "boolean"
+                },
+                "defendCriticalAssets": {
+                  "type": "boolean"
+                },
+                "autoRepairBuildings": {
+                  "type": "boolean"
+                },
+                "retreatBelowHpPercent": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 75
+                }
+              },
+              "required": [
+                "type",
+                "autoReturnFire",
+                "harvesterFlee",
+                "rallyNewUnitsToDefense",
+                "defendCriticalAssets",
+                "autoRepairBuildings",
+                "retreatBelowHpPercent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "repair"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "actorIds"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "sell"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "actorIds"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "surrender"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      }
+    },
+    "required": [
+      "schemaVersion",
+      "decisionId",
+      "observedSequence",
+      "observedWorldTick",
+      "thoughts",
+      "memo",
+      "actions"
+    ],
+    "additionalProperties": false
+  },
+  "ArsenalActionBatchSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "schemaVersion": {
+        "type": "number",
+        "const": 1
+      },
+      "decisionId": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "observedSequence": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      },
+      "observedWorldTick": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 2147483647
+      },
+      "thoughts": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      },
+      "memo": {
+        "default": "",
+        "type": "string",
+        "maxLength": 600
+      },
+      "actions": {
+        "maxItems": 12,
+        "type": "array",
+        "items": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "move"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "queued": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type",
+                "actorIds",
+                "cellX",
+                "cellY",
+                "queued"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "move"
+                },
+                "groupName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "queued": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type",
+                "groupName",
+                "cellX",
+                "cellY",
+                "queued"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "attackMove"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "queued": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type",
+                "actorIds",
+                "cellX",
+                "cellY",
+                "queued"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "attackMove"
+                },
+                "groupName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "queued": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type",
+                "groupName",
+                "cellX",
+                "cellY",
+                "queued"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "attack"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                },
+                "targetActorId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                },
+                "queued": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type",
+                "actorIds",
+                "targetActorId",
+                "queued"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "deploy"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "actorIds"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "stop"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "actorIds"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "stop"
+                },
+                "groupName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                }
+              },
+              "required": [
+                "type",
+                "groupName"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "assignGroup"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "name",
+                "actorIds"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "queueMission"
+                },
+                "missionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "missionType": {
+                  "type": "string",
+                  "const": "sweep"
+                },
+                "missionVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "groupName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                },
+                "exploredPercentTarget": {
+                  "default": 85,
+                  "type": "integer",
+                  "minimum": 50,
+                  "maximum": 100
+                },
+                "abortLossPercent": {
+                  "default": 50,
+                  "type": "integer",
+                  "minimum": 10,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "type",
+                "missionId",
+                "missionType",
+                "missionVersion",
+                "groupName",
+                "exploredPercentTarget",
+                "abortLossPercent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "queueMission"
+                },
+                "missionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "missionType": {
+                  "type": "string",
+                  "const": "strike"
+                },
+                "missionVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "legs": {
+                  "minItems": 1,
+                  "maxItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "squad": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 24,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                      },
+                      "viaX": {
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      },
+                      "viaY": {
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      }
+                    },
+                    "required": [
+                      "squad",
+                      "viaX",
+                      "viaY"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "posture": {
+                  "default": "assault",
+                  "type": "string",
+                  "enum": [
+                    "assault",
+                    "raid"
+                  ]
+                },
+                "targetPriority": {
+                  "default": "any",
+                  "type": "string",
+                  "enum": [
+                    "any",
+                    "economy",
+                    "production",
+                    "defenses"
+                  ]
+                },
+                "abortLossPercent": {
+                  "default": 40,
+                  "type": "integer",
+                  "minimum": 10,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "type",
+                "missionId",
+                "missionType",
+                "missionVersion",
+                "cellX",
+                "cellY",
+                "legs",
+                "posture",
+                "targetPriority",
+                "abortLossPercent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "queueMission"
+                },
+                "missionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "missionType": {
+                  "type": "string",
+                  "const": "pincer"
+                },
+                "missionVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "legs": {
+                  "minItems": 2,
+                  "maxItems": 3,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "squad": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 24,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                      },
+                      "viaX": {
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      },
+                      "viaY": {
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      }
+                    },
+                    "required": [
+                      "squad",
+                      "viaX",
+                      "viaY"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "posture": {
+                  "default": "assault",
+                  "type": "string",
+                  "enum": [
+                    "assault",
+                    "raid"
+                  ]
+                },
+                "targetPriority": {
+                  "default": "any",
+                  "type": "string",
+                  "enum": [
+                    "any",
+                    "economy",
+                    "production",
+                    "defenses"
+                  ]
+                },
+                "abortLossPercent": {
+                  "default": 40,
+                  "type": "integer",
+                  "minimum": 10,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "type",
+                "missionId",
+                "missionType",
+                "missionVersion",
+                "cellX",
+                "cellY",
+                "legs",
+                "posture",
+                "targetPriority",
+                "abortLossPercent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "queueMission"
+                },
+                "missionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "missionType": {
+                  "type": "string",
+                  "const": "airStrike"
+                },
+                "missionVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "groupName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "sorties": {
+                  "default": 3,
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5
+                },
+                "targetPriority": {
+                  "default": "any",
+                  "type": "string",
+                  "enum": [
+                    "any",
+                    "economy",
+                    "production",
+                    "defenses"
+                  ]
+                },
+                "abortLossPercent": {
+                  "default": 50,
+                  "type": "integer",
+                  "minimum": 10,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "type",
+                "missionId",
+                "missionType",
+                "missionVersion",
+                "groupName",
+                "cellX",
+                "cellY",
+                "sorties",
+                "targetPriority",
+                "abortLossPercent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "queueMission"
+                },
+                "missionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "missionType": {
+                  "type": "string",
+                  "const": "pursue"
+                },
+                "missionVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "groupName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "maxChaseCells": {
+                  "default": 25,
+                  "type": "integer",
+                  "minimum": 5,
+                  "maximum": 60
+                },
+                "abortLossPercent": {
+                  "default": 30,
+                  "type": "integer",
+                  "minimum": 10,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "type",
+                "missionId",
+                "missionType",
+                "missionVersion",
+                "groupName",
+                "cellX",
+                "cellY",
+                "maxChaseCells",
+                "abortLossPercent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "queueMission"
+                },
+                "missionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "missionType": {
+                  "type": "string",
+                  "const": "reinforce"
+                },
+                "missionVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "groupName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                },
+                "destinationSquad": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                }
+              },
+              "required": [
+                "type",
+                "missionId",
+                "missionType",
+                "missionVersion",
+                "groupName",
+                "destinationSquad"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "queueMission"
+                },
+                "missionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "missionType": {
+                  "type": "string",
+                  "const": "reinforce"
+                },
+                "missionVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "groupName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "type",
+                "missionId",
+                "missionType",
+                "missionVersion",
+                "groupName",
+                "cellX",
+                "cellY"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "controlMission"
+                },
+                "missionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "missionVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "missionCommand": {
+                  "type": "string",
+                  "enum": [
+                    "pause",
+                    "resume",
+                    "cancel"
+                  ]
+                }
+              },
+              "required": [
+                "type",
+                "missionId",
+                "missionVersion",
+                "missionCommand"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "queueBuildPlan"
+                },
+                "planId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "version": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "reserveCash": {
+                  "default": 0,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "steps": {
+                  "minItems": 1,
+                  "maxItems": 8,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "item": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5
+                      }
+                    },
+                    "required": [
+                      "item",
+                      "count"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "planId",
+                "version",
+                "reserveCash",
+                "steps"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "controlBuildPlan"
+                },
+                "planId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "version": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "command": {
+                  "type": "string",
+                  "enum": [
+                    "pause",
+                    "resume",
+                    "cancel"
+                  ]
+                }
+              },
+              "required": [
+                "type",
+                "planId",
+                "version",
+                "command"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "startProduction"
+                },
+                "producerId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                },
+                "item": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5
+                },
+                "queued": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type",
+                "producerId",
+                "item",
+                "count",
+                "queued"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "placeBuilding"
+                },
+                "producerId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                },
+                "item": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "type",
+                "producerId",
+                "item",
+                "cellX",
+                "cellY"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "placeBuildingAuto"
+                },
+                "producerId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                },
+                "item": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "type",
+                "producerId",
+                "item"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "capture"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                },
+                "targetActorId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                },
+                "queued": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type",
+                "actorIds",
+                "targetActorId",
+                "queued"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cancelProduction"
+                },
+                "producerId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                },
+                "item": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5
+                }
+              },
+              "required": [
+                "type",
+                "producerId",
+                "item",
+                "count"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "setRallyPoint"
+                },
+                "producerId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "type",
+                "producerId",
+                "cellX",
+                "cellY"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "guard"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                },
+                "targetActorId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                }
+              },
+              "required": [
+                "type",
+                "actorIds",
+                "targetActorId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "guard"
+                },
+                "groupName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24,
+                  "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+                },
+                "targetActorId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                }
+              },
+              "required": [
+                "type",
+                "groupName",
+                "targetActorId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "spyPlane"
+                },
+                "cellX": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cellY": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "type",
+                "cellX",
+                "cellY"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "setPolicy"
+                },
+                "autoReturnFire": {
+                  "type": "boolean"
+                },
+                "harvesterFlee": {
+                  "type": "boolean"
+                },
+                "rallyNewUnitsToDefense": {
+                  "type": "boolean"
+                },
+                "defendCriticalAssets": {
+                  "type": "boolean"
+                },
+                "autoRepairBuildings": {
+                  "type": "boolean"
+                },
+                "retreatBelowHpPercent": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 75
+                }
+              },
+              "required": [
+                "type",
+                "autoReturnFire",
+                "harvesterFlee",
+                "rallyNewUnitsToDefense",
+                "defendCriticalAssets",
+                "autoRepairBuildings",
+                "retreatBelowHpPercent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "repair"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "actorIds"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "sell"
+                },
+                "actorIds": {
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 4294967295
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "actorIds"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "surrender"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "adoptStrategy"
+                },
+                "strategyId": {
+                  "type": "string",
+                  "enum": [
+                    "allied-e3-mass",
+                    "allied-fast-boom",
+                    "soviet-grenadier-rush",
+                    "soviet-tank-pressure"
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 240
+                }
+              },
+              "required": [
+                "type",
+                "strategyId",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "controlDoctrine"
+                },
+                "doctrineCommand": {
+                  "type": "string",
+                  "enum": [
+                    "pause",
+                    "resume",
+                    "holdPhase",
+                    "advancePhase"
+                  ]
+                }
+              },
+              "required": [
+                "type",
+                "doctrineCommand"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      }
+    },
+    "required": [
+      "schemaVersion",
+      "decisionId",
+      "observedSequence",
+      "observedWorldTick",
+      "thoughts",
+      "memo",
+      "actions"
+    ],
+    "additionalProperties": false
+  },
+  "PlanningBatchSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "schemaVersion": {
+        "type": "number",
+        "const": 1
+      },
+      "decisionId": {
+        "type": "number",
+        "const": 0
+      },
+      "observedSequence": {
+        "type": "number",
+        "const": 1
+      },
+      "observedWorldTick": {
+        "type": "number",
+        "const": 0
+      },
+      "thoughts": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      },
+      "memo": {
+        "default": "",
+        "type": "string",
+        "maxLength": 600
+      },
+      "actions": {
+        "maxItems": 2,
+        "type": "array",
+        "items": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "queueBuildPlan"
+                },
+                "planId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "version": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647
+                },
+                "reserveCash": {
+                  "default": 0,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "steps": {
+                  "minItems": 1,
+                  "maxItems": 8,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "item": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5
+                      }
+                    },
+                    "required": [
+                      "item",
+                      "count"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "planId",
+                "version",
+                "reserveCash",
+                "steps"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "setPolicy"
+                },
+                "autoReturnFire": {
+                  "type": "boolean"
+                },
+                "harvesterFlee": {
+                  "type": "boolean"
+                },
+                "rallyNewUnitsToDefense": {
+                  "type": "boolean"
+                },
+                "defendCriticalAssets": {
+                  "type": "boolean"
+                },
+                "autoRepairBuildings": {
+                  "type": "boolean"
+                },
+                "retreatBelowHpPercent": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 75
+                }
+              },
+              "required": [
+                "type",
+                "autoReturnFire",
+                "harvesterFlee",
+                "rallyNewUnitsToDefense",
+                "defendCriticalAssets",
+                "autoRepairBuildings",
+                "retreatBelowHpPercent"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      }
+    },
+    "required": [
+      "schemaVersion",
+      "decisionId",
+      "observedSequence",
+      "observedWorldTick",
+      "thoughts",
+      "memo",
+      "actions"
+    ],
+    "additionalProperties": false
+  }
+}

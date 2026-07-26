@@ -1,0 +1,89 @@
+{
+  "probedAt": "2026-07-26T12:48:10.935Z",
+  "findings": [
+    {
+      "probe": "as-is",
+      "name": "PlanningBatchSchema",
+      "bytes": 1383,
+      "status": 200,
+      "error": ""
+    },
+    {
+      "probe": "as-is",
+      "name": "ArsenalActionBatchSchema",
+      "bytes": 11327,
+      "status": 400,
+      "error": "The compiled grammar is too large, which would cause performance issues. Simplify your tool schemas or reduce the number of strict tools."
+    },
+    {
+      "probe": "as-is",
+      "name": "AgentActionBatchSchema",
+      "bytes": 10784,
+      "status": 400,
+      "error": "The compiled grammar is too large, which would cause performance issues. Simplify your tool schemas or reduce the number of strict tools."
+    },
+    {
+      "probe": "no-prose",
+      "name": "ArsenalActionBatchSchema",
+      "bytes": 11327,
+      "status": 400,
+      "error": "The compiled grammar is too large, which would cause performance issues. Simplify your tool schemas or reduce the number of strict tools."
+    },
+    {
+      "probe": "no-prose",
+      "name": "AgentActionBatchSchema",
+      "bytes": 10784,
+      "status": 400,
+      "error": "The compiled grammar is too large, which would cause performance issues. Simplify your tool schemas or reduce the number of strict tools."
+    },
+    {
+      "probe": "bisect",
+      "unionWidth": 1,
+      "bytes": 719,
+      "status": 200,
+      "error": ""
+    },
+    {
+      "probe": "bisect",
+      "unionWidth": 2,
+      "bytes": 990,
+      "status": 200,
+      "error": ""
+    },
+    {
+      "probe": "bisect",
+      "unionWidth": 3,
+      "bytes": 1291,
+      "status": 200,
+      "error": ""
+    },
+    {
+      "probe": "bisect",
+      "unionWidth": 4,
+      "bytes": 1568,
+      "status": 200,
+      "error": ""
+    },
+    {
+      "probe": "bisect",
+      "unionWidth": 6,
+      "bytes": 2036,
+      "status": 200,
+      "error": ""
+    },
+    {
+      "probe": "bisect",
+      "unionWidth": 8,
+      "bytes": 2388,
+      "status": 200,
+      "error": ""
+    },
+    {
+      "probe": "bisect",
+      "unionWidth": 12,
+      "bytes": 4656,
+      "status": 400,
+      "error": "The compiled grammar is too large, which would cause performance issues. Simplify your tool schemas or reduce the number of strict tools."
+    }
+  ]
+}

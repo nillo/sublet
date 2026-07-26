@@ -1,0 +1,82 @@
+/**
+ * Runtime configuration. Env vars, with CLI flags layered over them.
+ */
+
+import type { PricingMode } from "./catalog/pricing.ts";
+
+export interface ProxyConfig {
+  host: string;
+  port: number;
+  /** When set, completion routes require `Authorization: Bearer <token>`. */
+  token: string | null;
+  pricingMode: PricingMode;
+  maxBodyBytes: number;
+  maxConcurrency: number;
+  /** Raise max_tokens to leave room for reasoning on models that share the budget. */
+  reasoningBudgetGuard: boolean;
+  /**
+   * Serve models absent from the local catalogue metered through OpenRouter.
+   * Off makes this a strictly subscription-only proxy that rejects anything else.
+   */
+  meteredFallback: boolean;
+  /**
+   * Model used when the client sends none, or asks for one nothing can serve.
+   * Defaults to Haiku: it is the cheapest subscription-backed model, so an
+   * unroutable request degrades to something free rather than failing outright.
+   */
+  defaultModel: string;
+  logLevel: "silent" | "error" | "info" | "debug";
+}
+
+const DEFAULTS = {
+  host: "127.0.0.1",
+  port: 8788,
+  // 2 MiB. Large schemas plus a long transcript get big; the openai5.6 gateway's
+  // 1 MiB default was tight enough to reject real requests.
+  maxBodyBytes: 2 * 1024 * 1024,
+  maxConcurrency: 4,
+} as const;
+
+function envInt(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+export function loadConfig(overrides: Partial<ProxyConfig> = {}): ProxyConfig {
+  const pricingEnv = process.env["SUBLET_PRICING"];
+  const config: ProxyConfig = {
+    host: process.env["SUBLET_HOST"] ?? DEFAULTS.host,
+    port: envInt("SUBLET_PORT", DEFAULTS.port),
+    token: process.env["SUBLET_TOKEN"] ?? null,
+    pricingMode: pricingEnv === "zero" ? "zero" : "list",
+    maxBodyBytes: envInt("SUBLET_MAX_BODY_BYTES", DEFAULTS.maxBodyBytes),
+    maxConcurrency: envInt("SUBLET_MAX_CONCURRENCY", DEFAULTS.maxConcurrency),
+    reasoningBudgetGuard: process.env["SUBLET_REASONING_BUDGET_GUARD"] !== "0",
+    meteredFallback: process.env["SUBLET_METERED_FALLBACK"] !== "0",
+    defaultModel: process.env["SUBLET_DEFAULT_MODEL"] ?? "anthropic/claude-haiku-4.5",
+    logLevel: (process.env["SUBLET_LOG"] as ProxyConfig["logLevel"]) ?? "info",
+    ...overrides,
+  };
+  return config;
+}
+
+/**
+ * Refuse to listen on a non-loopback address without a client token.
+ *
+ * The process holds live subscription credentials. Binding it to 0.0.0.0 with
+ * no auth would let anything on the network spend the user's plan, so this is a
+ * hard failure at startup rather than a warning nobody reads.
+ */
+export function assertBindSafety(config: ProxyConfig): void {
+  const loopback = config.host === "127.0.0.1" || config.host === "::1" || config.host === "localhost";
+  if (!loopback && !config.token) {
+    throw new Error(
+      `refusing to bind ${config.host} without a client token.\n` +
+        `This process holds live subscription credentials; an unauthenticated non-loopback bind\n` +
+        `would let anyone on the network spend your plan.\n` +
+        `Set SUBLET_TOKEN=<secret> (or pass --token) to bind a public interface.`,
+    );
+  }
+}

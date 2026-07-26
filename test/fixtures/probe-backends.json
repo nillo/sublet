@@ -1,0 +1,54 @@
+{
+  "probedAt": "2026-07-26T12:53:48.233Z",
+  "findings": [
+    {
+      "backend": "z.ai",
+      "check": "baseline chat/completions",
+      "status": 200,
+      "ok": true,
+      "note": "text=\"\""
+    },
+    {
+      "backend": "z.ai",
+      "check": "json_schema (small)",
+      "status": 200,
+      "ok": false,
+      "note": "parsed=false \"\""
+    },
+    {
+      "backend": "z.ai",
+      "check": "json_schema (10.8KB)",
+      "status": 200,
+      "ok": false,
+      "note": "parsed=false — NO grammar ceiling"
+    },
+    {
+      "backend": "z.ai",
+      "check": "tool calling",
+      "status": 200,
+      "ok": true,
+      "note": "tool_calls=1"
+    },
+    {
+      "backend": "z.ai",
+      "check": "usage reporting",
+      "status": 200,
+      "ok": true,
+      "note": "{\"completion_tokens\":16,\"completion_tokens_details\":{\"reasoning_tokens\":15},\"prompt_tokens"
+    },
+    {
+      "backend": "grok",
+      "check": "baseline chat/completions",
+      "status": 426,
+      "ok": false,
+      "note": "Your Grok CLI version (none) is outdated. Please update to version 0.1.202 or later via `grok update"
+    },
+    {
+      "backend": "codex",
+      "check": "responses (SSE)",
+      "status": 400,
+      "ok": false,
+      "note": "{\"detail\":\"The 'gpt-5.6' model is not supported when using Codex with a ChatGPT account.\"}"
+    }
+  ]
+}

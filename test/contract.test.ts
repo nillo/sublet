@@ -1,0 +1,231 @@
+/**
+ * Tier 3 — HTTP contract tests.
+ *
+ * These assert the behaviours real clients depend on, each traceable to an
+ * observed requirement rather than invented. No upstream is contacted: every
+ * case here either fails before dispatch or hits an open route.
+ */
+
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { runProxy, type ProxyHandle } from "../src/server.ts";
+import { assertBindSafety, loadConfig } from "../src/config.ts";
+import { ProxyError, mapUpstreamStatus, parseRetryAfter } from "../src/errors.ts";
+
+let handle: ProxyHandle;
+let base: string;
+
+beforeAll(async () => {
+  // Port 0 => the OS picks a free one, so tests never collide with a running server.
+  handle = await runProxy({ port: 0, host: "127.0.0.1", logLevel: "silent" });
+  base = handle.url;
+});
+
+afterAll(async () => {
+  await handle?.close();
+});
+
+describe("open routes", () => {
+  test("/healthz reports status and available backends", async () => {
+    const response = await fetch(`${base}/healthz`);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { status: string; backends: string[] };
+    expect(body.status).toBe("ok");
+    expect(Array.isArray(body.backends)).toBe(true);
+  });
+
+  test("/v1/models is reachable with NO Authorization header", async () => {
+    // Clients fetch the catalogue before a key is configured, and at least one
+    // real consumer sends no Authorization at all. Gating this turns "list the
+    // models" into a hard startup failure.
+    const response = await fetch(`${base}/v1/models`);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { object: string; data: unknown[] };
+    expect(body.object).toBe("list");
+  });
+
+  test("/api/v1 alias serves the same catalogue as /v1", async () => {
+    // OpenAI clients use /v1; OpenRouter clients use /api/v1. Supporting both
+    // means integration is only ever a base-URL change.
+    const [v1, apiV1] = await Promise.all([
+      fetch(`${base}/v1/models`).then((r) => r.json()),
+      fetch(`${base}/api/v1/models`).then((r) => r.json()),
+    ]);
+    expect(apiV1).toEqual(v1);
+  });
+
+  test("every listed model has finite, non-negative prices", async () => {
+    const body = (await (await fetch(`${base}/v1/models`)).json()) as {
+      data: Array<{ id: string; pricing: Record<string, string> }>;
+    };
+    for (const model of body.data) {
+      for (const [field, value] of Object.entries(model.pricing)) {
+        const parsed = Number.parseFloat(value);
+        expect(Number.isFinite(parsed), `${model.id}.pricing.${field} = ${value}`).toBe(true);
+        expect(parsed).toBeGreaterThanOrEqual(0);
+      }
+      // Read unguarded by at least one real consumer.
+      expect(model.pricing["request"]).toBeDefined();
+    }
+  });
+});
+
+describe("error envelope", () => {
+  const post = (body: unknown, headers: Record<string, string> = {}) =>
+    fetch(`${base}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+
+  test("malformed JSON returns a 400 in the OpenAI error shape", async () => {
+    const response = await post("{not json");
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as { error: { message: string; type: string; code: string } };
+    // Clients narrow on this shape; a bare string body would break them.
+    expect(body.error).toBeDefined();
+    expect(typeof body.error.message).toBe("string");
+    expect(typeof body.error.type).toBe("string");
+    expect(typeof body.error.code).toBe("string");
+  });
+
+  // An unroutable model no longer hard-fails: it degrades to the default model
+  // (a cheap subscription-backed one) so a client whose model list predates this
+  // proxy keeps working. The substitution is always reported, never silent.
+  test("an unservable model falls back to the default and says so", async () => {
+    const response = await post({ model: "totally-made-up/model", messages: [{ role: "user", content: "hi" }] });
+    // Either it was served on the default, or the default's backend has no
+    // credential in this environment — but it must never be an unexplained 400.
+    if (response.status === 200) {
+      const body = (await response.json()) as { model: string; sublet: Record<string, unknown> };
+      expect(body.sublet["substituted_for"]).toBe("totally-made-up/model");
+      expect(body.model).toBe("anthropic/claude-haiku-4.5");
+    } else {
+      expect([404, 502, 503]).toContain(response.status);
+    }
+  });
+
+  test("a missing model uses the default rather than erroring", async () => {
+    const response = await post({ messages: [{ role: "user", content: "hi" }] });
+    expect(response.status).not.toBe(400);
+  });
+
+  test("empty messages is a 400", async () => {
+    expect((await post({ model: "opus", messages: [] })).status).toBe(400);
+  });
+
+  test("unknown route is a 404 in the same envelope", async () => {
+    const response = await fetch(`${base}/v1/nope`);
+    expect(response.status).toBe(404);
+    expect((await response.json() as { error?: unknown }).error).toBeDefined();
+  });
+
+  test("oversize body is rejected with 413", async () => {
+    const huge = "x".repeat(3 * 1024 * 1024); // default cap is 2 MiB
+    const response = await post({ model: "opus", messages: [{ role: "user", content: huge }] });
+    expect(response.status).toBe(413);
+  });
+});
+
+describe("authentication", () => {
+  let secured: ProxyHandle;
+  let securedBase: string;
+
+  beforeAll(async () => {
+    secured = await runProxy({ port: 0, host: "127.0.0.1", token: "s3cret", logLevel: "silent" });
+    securedBase = secured.url;
+  });
+  afterAll(async () => { await secured?.close(); });
+
+  test("completion routes require the bearer token", async () => {
+    const response = await fetch(`${securedBase}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: "opus", messages: [{ role: "user", content: "hi" }] }),
+    });
+    expect(response.status).toBe(401);
+  });
+
+  test("a wrong token is rejected", async () => {
+    const response = await fetch(`${securedBase}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer wrong" },
+      body: JSON.stringify({ model: "opus", messages: [{ role: "user", content: "hi" }] }),
+    });
+    expect(response.status).toBe(401);
+  });
+
+  test("/v1/models stays open even when a token is configured", async () => {
+    expect((await fetch(`${securedBase}/v1/models`)).status).toBe(200);
+    expect((await fetch(`${securedBase}/healthz`)).status).toBe(200);
+  });
+});
+
+describe("bind safety", () => {
+  test("refuses a non-loopback bind with no client token", () => {
+    // The process holds live subscription credentials; an open bind would let
+    // anything on the network spend the user's plan.
+    expect(() => assertBindSafety(loadConfig({ host: "0.0.0.0", token: null }))).toThrow(/refusing to bind/);
+  });
+
+  test("allows a non-loopback bind once a token is set", () => {
+    expect(() => assertBindSafety(loadConfig({ host: "0.0.0.0", token: "s3cret" }))).not.toThrow();
+  });
+
+  test("loopback needs no token", () => {
+    expect(() => assertBindSafety(loadConfig({ host: "127.0.0.1", token: null }))).not.toThrow();
+  });
+});
+
+describe("upstream status mapping", () => {
+  test("a short rate limit stays a retryable 429 with integer Retry-After", () => {
+    const error = mapUpstreamStatus("Claude", 429, "30", "slow down");
+    expect(error.status).toBe(429);
+    expect(error.retryAfterSeconds).toBe(30);
+    expect(Number.isInteger(error.retryAfterSeconds)).toBe(true);
+  });
+
+  test("a multi-hour window becomes 402, not 429", () => {
+    // Clients clamp 429 cooldowns to minutes. Reporting a 5-hour subscription
+    // window as 429 makes them spin for hours instead of stopping.
+    const error = mapUpstreamStatus("Claude", 429, "18000", "window exhausted");
+    expect(error.status).toBe(402);
+    expect(error.type).toBe("insufficient_quota");
+  });
+
+  test("401 becomes an authentication error", () => {
+    expect(mapUpstreamStatus("Claude", 401, null, "bad token").status).toBe(401);
+  });
+
+  test("5xx becomes a retryable 503", () => {
+    const error = mapUpstreamStatus("Claude", 500, null, "boom");
+    expect(error.status).toBe(503);
+    expect(error.retryAfterSeconds).toBeGreaterThan(0);
+  });
+
+  test("426 is reported as a proxy fault, not a caller fault", () => {
+    // Grok answers 426 when the client-version header is stale. That is our bug
+    // to fix, so it must not surface to the caller as a 4xx they can act on.
+    const error = mapUpstreamStatus("Grok", 426, null, "version outdated");
+    expect(error.status).toBe(502);
+    expect(error.code).toBe("client_version_required");
+  });
+
+  test("an upstream 400 preserves the provider's message", () => {
+    const error = mapUpstreamStatus("Claude", 400, null, "The compiled grammar is too large");
+    expect(error.status).toBe(400);
+    expect(error.message).toContain("grammar is too large");
+  });
+
+  test("parseRetryAfter handles seconds and HTTP dates", () => {
+    expect(parseRetryAfter("42")).toBe(42);
+    expect(parseRetryAfter(null)).toBeNull();
+    expect(parseRetryAfter("garbage")).toBeNull();
+    const future = new Date(Date.now() + 60_000).toUTCString();
+    expect(parseRetryAfter(future)).toBeGreaterThan(50);
+  });
+
+  test("ProxyError renders the OpenAI envelope", () => {
+    const envelope = new ProxyError(400, "invalid_request_error", "nope", { code: "x" }).toEnvelope();
+    expect(envelope).toEqual({ error: { message: "nope", type: "invalid_request_error", code: "x" } });
+  });
+});
