@@ -281,12 +281,20 @@ export const MODELS: readonly ModelEntry[] = [
     },
     caps: {
       samplingParams: true,
-      // GLM-4.6 has no usable structured-output path, measured three ways:
+      // No *schema-guided* path on GLM-4.6, measured three ways:
       //   response_format json_schema -> ignored; returned prose/Python code
       //   forced tool_choice          -> consumes the whole budget, no tool call
       //   tool_choice: auto           -> works, but "auto" is not a guarantee
       // Advertising `response_format` here would make clients ask for something
-      // that silently returns prose, so it is declared unsupported instead.
+      // that silently returns prose, so it is declared unsupported instead and
+      // a json_schema request gets an explicit 400 naming the alternatives.
+      //
+      // This flag governs schema guidance only, and the model is not otherwise
+      // impaired: chat, streaming and ordinary tool calls all pass, and
+      // `response_format: json_object` returns valid JSON — re-measured
+      // 2026-07-26, `{"city":"Utrecht","temp_c":14}` on the first attempt. So
+      // "GLM-4.6 has no structured output" is too broad a claim to repeat: what
+      // it lacks is the guarantee, not the ability to emit JSON.
       jsonSchema: "none",
       maxStrictSchemaBytes: null,
       // GLM-4.6 does NOT honour a forced tool_choice: measured, it consumes the
@@ -359,7 +367,8 @@ export const MODELS: readonly ModelEntry[] = [
     displayName: "GPT-5.6 Sol",
     description:
       "OpenAI GPT-5.6 (sol) via a ChatGPT subscription through the Codex backend. " +
-      "The `-codex` suffixed variants are API-key-only and 400 on a ChatGPT account.",
+      "The most capable of the three tiers a ChatGPT account can reach; the " +
+      "`-codex` and `-pro` variants are not available on one.",
     contextLength: 1_050_000,
     maxOutput: 128_000,
     pricing: {
@@ -385,6 +394,85 @@ export const MODELS: readonly ModelEntry[] = [
         promptPerMTok: 5, completionPerMTok: 30, requestUsd: 0,
         cacheReadMultiplier: 0.1, cacheWriteMultiplier: 1,
         source: "openrouter openai/gpt-5.6-sol 2026-07-26",
+      },
+    }],
+  },
+
+  // A ChatGPT account reaches three GPT-5.6 tiers, not one. That was missed
+  // originally by generalising from two rejections — `gpt-5.3-codex` and plain
+  // `gpt-5.6` both 400 — into "only sol works". Probed directly: luna and terra
+  // are accepted and return content; only the `-pro` variants are refused.
+  //
+  // The tiers differ by 5x in price for the same context window, so leaving them
+  // out meant every caller paid sol rates for work that did not need them.
+  {
+    id: "openai/gpt-5.6-luna",
+    backend: "codex",
+    upstreamId: "gpt-5.6-luna",
+    displayName: "GPT-5.6 Luna",
+    description:
+      "The cheapest GPT-5.6 tier a ChatGPT subscription can reach. Same 1M " +
+      "context as sol at a fifth of the modelled cost.",
+    contextLength: 1_050_000,
+    maxOutput: 128_000,
+    pricing: {
+      promptPerMTok: 1, completionPerMTok: 6, requestUsd: 0,
+      cacheReadMultiplier: 0.1, cacheWriteMultiplier: 1,
+      source: "openrouter openai/gpt-5.6-luna 2026-07-26",
+    },
+    caps: {
+      samplingParams: false,
+      jsonSchema: "strict",
+      maxStrictSchemaBytes: null,
+      toolFallback: true,
+      tools: true, streaming: true, vision: true,
+      effort: ["low", "medium", "high"],
+      reasoningDefault: "on",
+      promptCacheMinTokens: 1024,
+    },
+    aliases: ["gpt-5.6-luna", "luna"],
+    alternates: [{
+      backend: "openrouter",
+      upstreamId: "openai/gpt-5.6-luna",
+      pricing: {
+        promptPerMTok: 1, completionPerMTok: 6, requestUsd: 0,
+        cacheReadMultiplier: 0.1, cacheWriteMultiplier: 1,
+        source: "openrouter openai/gpt-5.6-luna 2026-07-26",
+      },
+    }],
+  },
+  {
+    id: "openai/gpt-5.6-terra",
+    backend: "codex",
+    upstreamId: "gpt-5.6-terra",
+    displayName: "GPT-5.6 Terra",
+    description:
+      "The middle GPT-5.6 tier on a ChatGPT subscription, between luna and sol.",
+    contextLength: 1_050_000,
+    maxOutput: 128_000,
+    pricing: {
+      promptPerMTok: 2.5, completionPerMTok: 15, requestUsd: 0,
+      cacheReadMultiplier: 0.1, cacheWriteMultiplier: 1,
+      source: "openrouter openai/gpt-5.6-terra 2026-07-26",
+    },
+    caps: {
+      samplingParams: false,
+      jsonSchema: "strict",
+      maxStrictSchemaBytes: null,
+      toolFallback: true,
+      tools: true, streaming: true, vision: true,
+      effort: ["low", "medium", "high"],
+      reasoningDefault: "on",
+      promptCacheMinTokens: 1024,
+    },
+    aliases: ["gpt-5.6-terra", "terra"],
+    alternates: [{
+      backend: "openrouter",
+      upstreamId: "openai/gpt-5.6-terra",
+      pricing: {
+        promptPerMTok: 2.5, completionPerMTok: 15, requestUsd: 0,
+        cacheReadMultiplier: 0.1, cacheWriteMultiplier: 1,
+        source: "openrouter openai/gpt-5.6-terra 2026-07-26",
       },
     }],
   },

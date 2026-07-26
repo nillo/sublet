@@ -94,9 +94,16 @@ absent from `/v1/models`.
 | `z-ai/glm-5.2` | zai · openrouter | 0.673 → 2.116 | via tool |
 | `z-ai/glm-4.6` | zai · openrouter | 0.5 → 2 | none |
 | `x-ai/grok-4.5` | grok · openrouter | 2 → 6 | via tool |
+| `openai/gpt-5.6-luna` | codex · openrouter | 1 → 6 | strict |
+| `openai/gpt-5.6-terra` | codex · openrouter | 2.5 → 15 | strict |
 | `openai/gpt-5.6-sol` | codex · openrouter | 5 → 30 | strict |
 
-Aliases work: `opus`, `sonnet`, `haiku`, `glm-5.2`, `grok`, `codex`.
+Aliases work: `opus`, `sonnet`, `haiku`, `glm-5.2`, `grok`, `luna`, `terra`, `codex`.
+
+A ChatGPT subscription reaches all three GPT-5.6 tiers, which differ 5x in
+modelled cost at the same 1M context. `glm-4.6` is the one gap: it has no
+*schema-guided* output, so a `json_schema` request gets an explicit 400 rather
+than silent prose. Chat, streaming, tool calls and `json_object` all work on it.
 
 ## Anything else
 
