@@ -4,7 +4,7 @@
 
 **Sublet your AI coding-plan subscriptions to your own apps.**
 
-One local endpoint speaking OpenAI, OpenRouter and Anthropic — backed by the
+One local endpoint speaking OpenAI, OpenRouter and Anthropic - backed by the
 subscriptions you already pay for.
 
 [**Documentation**](https://proofofwork-agency.github.io/sublet/) ·
