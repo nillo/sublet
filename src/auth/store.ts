@@ -44,17 +44,20 @@ const home = homedir();
 /** Render a path with $HOME collapsed, so logs stay portable and less noisy. */
 const tilde = (p: string): string => (p.startsWith(home) ? `~${p.slice(home.length)}` : p);
 
-/** Read `exp` from a JWT payload. Returns null for anything unparseable. */
-function jwtExpiry(token: string): number | null {
+/** Read a numeric claim from a JWT payload. Returns null for anything unparseable. */
+function jwtClaim(token: string, claim: "exp" | "iat"): number | null {
   const parts = token.split(".");
   if (parts.length !== 3 || !parts[1]) return null;
   try {
-    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as { exp?: number };
-    return typeof payload.exp === "number" ? payload.exp * 1000 : null;
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as Record<string, unknown>;
+    const value = payload[claim];
+    return typeof value === "number" ? value * 1000 : null;
   } catch {
     return null;
   }
 }
+
+const jwtExpiry = (token: string): number | null => jwtClaim(token, "exp");
 
 function readJson<T>(path: string): T | null {
   try {
@@ -268,13 +271,22 @@ export function getCredential(backend: BackendId): Credential {
     // A previously-refreshed token in our own store beats the CLI's copy, which
     // may be older — but only while it is still valid.
     const stored = readStored(backend);
-    // A re-login writes a credential that outlives the one we saved. When the
-    // CLI's expiry is the later of the two, the user has re-authenticated since
-    // we stored ours, and our copy belongs to a superseded — often revoked —
-    // token family. Preferring it then makes `grok login` look like it did
-    // nothing: the proxy keeps 401ing on a token the user just replaced, with
-    // nothing on screen to explain why. Drop ours and take the CLI's.
-    if (stored && credential.expiresAt != null && credential.expiresAt > stored.expiresAt) {
+    // A re-login supersedes whatever we stored, so the proxy must not keep
+    // serving the old token — that makes `grok login` look like it did nothing.
+    //
+    // The test is *when each was issued*, not when they expire. Expiry is not a
+    // proxy for recency: both credentials carry a ~6h window, so a refresh at
+    // 20:00 expires at 02:00 while a login at 20:23 expires at 02:23. The
+    // refresh is newer and the login expires later, and an expiry comparison
+    // therefore discards exactly the credential it should keep — measured, and
+    // it took the grok backend down.
+    //
+    // The access token is a JWT, so `iat` says when the CLI obtained it, and
+    // `refreshedAt` says when we obtained ours. Without an `iat` we cannot tell,
+    // and prefer what we have: a stale store entry surfaces as one recoverable
+    // 401, while discarding a good refreshed token breaks every call.
+    const cliIssuedAt = jwtClaim(credential.token, "iat");
+    if (stored && cliIssuedAt != null && cliIssuedAt > (stored.refreshedAt ?? 0)) {
       clearStored(backend);
       cache.set(backend, credential);
       return credential;
