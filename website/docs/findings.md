@@ -346,3 +346,33 @@ token ceiling mid-tool-call, the presence of tool calls outranked the upstream's
 own `length` finish reason. The caller was told its call was complete and
 executed half-built arguments, rather than retrying with a larger budget —
 and arguments are the first thing truncation removes.
+
+### A stored credential can be healthy-looking and dead
+
+The recency rule above — CLI `iat` against our `refreshedAt` — is right until our
+copy belongs to a token family the provider has invalidated. A re-login does
+exactly that: the CLI receives a new family while the proxy keeps refreshing
+inside the old one, so `refreshedAt` stays *newer* than the CLI's `iat` and the
+rule faithfully keeps choosing the corpse.
+
+Observed after a real `grok login --device-auth`:
+
+```
+CLI    iat=12:58:03  access valid until 18:58
+store  refreshedAt=12:58:56  access valid until 13:58   <- wins, and 401s
+```
+
+Nothing local can tell these apart. The stored entry is unexpired, was refreshed
+under a minute ago, and looks better than the alternative. Only the upstream
+knows, and it says so with a 401.
+
+So each backend's failure path drops the stored copy on a 401, and the next
+request falls back to the CLI's. Deliberately not an in-request retry — the
+request body may already be a consumed stream, and one self-healed request later
+beats a fragile replay. In practice the sequence is a single 401 followed by
+recovery, which is visible in a capability sweep as one failing cell that passes
+on a re-run.
+
+Before this, the only cure was deleting `~/.config/sublet/credentials.json` by
+hand — after logging in, which is exactly when a user has most reason to believe
+they have already fixed it.

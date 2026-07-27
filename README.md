@@ -12,7 +12,7 @@ subscriptions you already pay for.
 [Findings](https://proofofwork-agency.github.io/sublet/docs/findings)
 
 [![docs](https://img.shields.io/badge/docs-github.io-1f6feb)](https://proofofwork-agency.github.io/sublet/)
-[![tests](https://img.shields.io/badge/tests-154%20passing-2ea043)](#development)
+[![tests](https://img.shields.io/badge/tests-156%20passing-2ea043)](#development)
 [![runtime deps](https://img.shields.io/badge/runtime%20deps-0-2ea043)](#)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
@@ -102,7 +102,9 @@ wire format the client speaks.
 | `openrouter` | `$OPENROUTER_API_KEY` | optional metered fallback |
 
 A missing credential is not a startup failure — that backend's models are simply
-absent from `/v1/models`.
+absent from `/v1/models`. After you re-login to a CLI, the proxy notices on the
+first rejected call and picks up the new credential by itself; expect one 401,
+then recovery.
 
 ## Models
 
@@ -205,7 +207,7 @@ a warning: the process holds live subscription credentials.
 ## Development
 
 ```bash
-bun run check     # typecheck + 154 tests, no network
+bun run check     # typecheck + 156 tests, no network
 bun run matrix    # live: every model × route × capability
 bun run probe     # capability probe (spends a little quota)
 ```

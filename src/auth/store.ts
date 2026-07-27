@@ -440,3 +440,25 @@ export function surveyCredentials(): CredentialStatus[] {
 export function resetCredentialCache(): void {
   cache.clear();
 }
+
+/**
+ * Drop our stored copy after the upstream rejected it.
+ *
+ * A stored credential can look entirely healthy — unexpired, refreshed a minute
+ * ago — and still belong to a token family the provider has since invalidated.
+ * A re-login does exactly that: the CLI gets a new family and ours keeps
+ * refreshing within the dead one, so `refreshedAt` stays newer than the CLI's
+ * `iat` and the recency rule keeps choosing the corpse. Observed after a
+ * `grok login`: every call 401'd while the store looked fine, and the only way
+ * out was deleting the file by hand.
+ *
+ * Only the upstream can settle this, and it does so with a 401. Dropping ours
+ * then lets the next request fall back to the CLI's copy — the one the user just
+ * refreshed. Deliberately not an in-request retry: the body may already be a
+ * consumed stream, and one self-healed request later is worth more than a
+ * fragile replay.
+ */
+export function invalidateStoredCredential(backend: BackendId): void {
+  clearStored(backend);
+  cache.delete(backend);
+}

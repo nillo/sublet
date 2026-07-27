@@ -16,7 +16,7 @@
  */
 
 import { mapUpstreamStatus, schemaTooLarge, upstream, toProxyError } from "../../errors.ts";
-import { getFreshCredential } from "../../auth/store.ts";
+import { getFreshCredential, invalidateStoredCredential } from "../../auth/store.ts";
 import { sanitizeForAnthropic, UnrepresentableSchemaError } from "./schema.ts";
 import type {
   Backend, CompletionDelta, CompletionRequest, CompletionResult,
@@ -294,6 +294,10 @@ export class AnthropicBackend implements Backend {
       const parsed = JSON.parse(text) as { error?: { message?: string } };
       message = parsed.error?.message ?? message;
     } catch { /* keep raw */ }
+    // Our stored credential can be unexpired and still belong to a token family
+    // the provider invalidated — a re-login does that. Only this 401 reveals it,
+    // so drop ours and let the next request use the CLI's copy.
+    if (response.status === 401) invalidateStoredCredential(this.id);
     throw mapUpstreamStatus(this.label, response.status, response.headers.get("retry-after"), message);
   }
 

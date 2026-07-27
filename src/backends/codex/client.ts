@@ -13,8 +13,8 @@
  *     is the id that works. See `docs/phase-0-findings.md`.
  */
 
-import { mapUpstreamStatus, upstream, toProxyError } from "../../errors.ts";
-import { getFreshCredential } from "../../auth/store.ts";
+import { ProxyError, mapUpstreamStatus, upstream, toProxyError } from "../../errors.ts";
+import { getFreshCredential, invalidateStoredCredential } from "../../auth/store.ts";
 import { sseEvents } from "../openai-compatible.ts";
 import type {
   Backend, CompletionDelta, CompletionRequest, CompletionResult,
@@ -179,6 +179,10 @@ export class CodexBackend implements Backend {
       const parsed = JSON.parse(text) as { detail?: string; error?: { message?: string } };
       message = parsed.detail ?? parsed.error?.message ?? message;
     } catch { /* keep raw */ }
+    // Our stored credential can be unexpired and still belong to a token family
+    // the provider invalidated — a re-login does that. Only this 401 reveals it,
+    // so drop ours and let the next request use the CLI's copy.
+    if (response.status === 401) invalidateStoredCredential(this.id);
     throw mapUpstreamStatus(this.label, response.status, response.headers.get("retry-after"), message);
   }
 
@@ -291,6 +295,23 @@ export class CodexBackend implements Backend {
       if ("state" in event) final = event.state;
     }
     if (!final) throw upstream("Codex produced no response", "empty_response");
+
+    // Reasoning-only truncation, which the OpenAI-compatible backend already
+    // guards against and this one did not. GPT-5.6 reasons before it answers, so
+    // a tight budget is spent entirely on thinking and the turn ends
+    // `incomplete` with nothing visible. Without this the caller gets HTTP 200
+    // and an empty string — a successful, blank completion with no explanation,
+    // which is the exact failure this proxy documents as a headline trap.
+    if (final.text === "" && final.toolCalls.size === 0 && final.finishReason === "length") {
+      throw new ProxyError(
+        502,
+        "upstream_error",
+        `Codex spent the entire ${request.maxTokens}-token output budget on reasoning and produced ` +
+          `no visible content. Raise max_tokens (this model needs at least ` +
+          `${request.model.caps.reasoningBudgetFloor ?? 1024}), or lower the reasoning effort.`,
+        { code: "reasoning_budget_exhausted" },
+      );
+    }
 
     const toolCalls: ToolCall[] = [...final.toolCalls.values()].map((call) => {
       let args: Record<string, unknown> = {};

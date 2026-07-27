@@ -8,6 +8,7 @@
 
 import { ProxyError, badRequest, mapUpstreamStatus, upstream, toProxyError } from "../errors.ts";
 import { stripJsonFence } from "../openai/respond.ts";
+import { invalidateStoredCredential } from "../auth/store.ts";
 import type {
   Backend, BackendId, CompletionDelta, CompletionRequest, CompletionResult,
   FinishReason, NormalizedMessage, TokenUsage, ToolCall,
@@ -227,6 +228,10 @@ export class OpenAICompatibleBackend implements Backend {
       const err = parsed.error;
       message = (typeof err === "string" ? err : err?.message) ?? parsed.detail ?? message;
     } catch { /* keep raw text */ }
+    // Our stored credential can be unexpired and still belong to a token family
+    // the provider invalidated — a re-login does that. Only this 401 reveals it,
+    // so drop ours and let the next request use the CLI's copy.
+    if (response.status === 401) invalidateStoredCredential(this.id);
     throw mapUpstreamStatus(this.label, response.status, response.headers.get("retry-after"), message);
   }
 

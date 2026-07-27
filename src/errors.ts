@@ -214,7 +214,12 @@ export function toProxyError(error: unknown): ProxyError {
   if (error instanceof Error) {
     if (error.name === "AbortError") return timeout("request aborted");
     if (error.name === "TimeoutError") return timeout("request timed out");
-    return internal(error.message, error);
+    // An unexpected Error is a bug here, not something the caller did, and its
+    // message is a JS runtime string — "Cannot read properties of undefined",
+    // a stack-adjacent filesystem path. Returning it verbatim tells a client
+    // nothing it can act on while handing it a little of our internals. The
+    // original is still passed through for the log, which is where it belongs.
+    return internal("internal proxy error", error);
   }
   return internal("internal error", error);
 }
