@@ -78,9 +78,18 @@ afterEach(() => {
 });
 
 describe("invalidating a rejected stored credential", () => {
-  test("removes only the rejected backend's entry", async () => {
+  test("expires the access token but keeps the refresh token", async () => {
     const store = await invalidateInSandbox(seed());
-    expect(store["grok"]).toBeUndefined();
+    const grok = store["grok"] as { expiresAt: number; refreshToken: string } | undefined;
+
+    // A 401 condemns the access token and says nothing about the refresh token
+    // beside it. Deleting the record would discard a rotation we may have just
+    // earned, leaving only the CLI's copy — which, if we had refreshed since, is
+    // the one already spent.
+    expect(grok).toBeDefined();
+    expect(grok!.expiresAt).toBe(0);
+    expect(grok!.refreshToken).toBe("dead-family");
+
     // A 401 from one provider says nothing about the others.
     expect(store["codex"]).toBeDefined();
   });

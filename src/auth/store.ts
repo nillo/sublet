@@ -17,7 +17,7 @@ import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { BackendId } from "../backends/types.ts";
-import { canRefresh, clearStored, needsRefresh, readStored, refreshCredential, type RefreshSeed } from "./refresh.ts";
+import { canRefresh, clearStored, needsRefresh, readStored, refreshCredential, writeStored, type RefreshSeed } from "./refresh.ts";
 import { ProxyError } from "../errors.ts";
 
 export interface Credential {
@@ -459,6 +459,20 @@ export function resetCredentialCache(): void {
  * fragile replay.
  */
 export function invalidateStoredCredential(backend: BackendId): void {
-  clearStored(backend);
+  // Expire the access token rather than deleting the entry.
+  //
+  // A 401 condemns the access token; it says nothing about the refresh token
+  // beside it. Deleting the whole record throws away a rotation we may have
+  // just earned and leaves only the CLI's copy — which, if we had refreshed
+  // since, is the one already spent. Observed: every model answering while
+  // `doctor` reported the refresh chain broken, because the good refresh token
+  // had been discarded along with the dead access token.
+  //
+  // Zeroing the expiry makes the next request refresh through the stored token,
+  // and `refreshOrReseed` already falls back to the CLI's copy if that refresh
+  // is itself rejected — which is the case where the whole family really is
+  // revoked. Each failure is then handled by the machinery built for it.
+  const stored = readStored(backend);
+  if (stored) writeStored(backend, { ...stored, expiresAt: 0 });
   cache.delete(backend);
 }

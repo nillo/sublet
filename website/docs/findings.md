@@ -366,8 +366,16 @@ Nothing local can tell these apart. The stored entry is unexpired, was refreshed
 under a minute ago, and looks better than the alternative. Only the upstream
 knows, and it says so with a 401.
 
-So each backend's failure path drops the stored copy on a 401, and the next
-request falls back to the CLI's. Deliberately not an in-request retry — the
+So each backend's failure path invalidates the stored copy on a 401. Not by
+deleting it: a 401 condemns the *access* token and says nothing about the refresh
+token beside it, and deleting the record discards a rotation we may have just
+earned — leaving only the CLI's copy, which, if we had refreshed since, is the
+one already spent. The first version of this fix did delete, and the symptom was
+every model answering while `doctor` reported the refresh chain broken.
+
+Zeroing the expiry instead makes the next request refresh through the stored
+token, and the existing re-seed already falls back to the CLI when *that* is
+rejected — which is the case where the family really is revoked. Deliberately not an in-request retry — the
 request body may already be a consumed stream, and one self-healed request later
 beats a fragile replay. In practice the sequence is a single 401 followed by
 recovery, which is visible in a capability sweep as one failing cell that passes
