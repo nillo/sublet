@@ -235,7 +235,13 @@ npm publish
 git push --follow-tags
 ```
 
-Two things are worth checking rather than assuming. `npm pack --dry-run` should
+A third: install the tarball into an empty project and typecheck an import
+against it. Source here uses `.ts` specifiers, `tsc` copies them into the
+declarations, and the `.ts` files are not shipped — so 0.1.0 went out with types
+that resolved to nothing. `build:types` now rewrites them, and only a real
+consumer proves it.
+
+Two more worth checking rather than assuming. `npm pack --dry-run` should
 list around 31 files — everything under `dist` plus the licence set. If
 `dist/test` or `dist/scripts` appear, the declaration build has picked up the
 root `tsconfig.json` instead of `tsconfig.build.json`, which also leaves

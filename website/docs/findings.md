@@ -428,3 +428,27 @@ carrying prompt, completion and cost.
 
 Both belong to the same family as the Anthropic `message_delta` defect above: the
 numbers existed, and were delivered somewhere the client was not looking.
+
+### The published package shipped types that resolved to nothing
+
+Source here uses explicit `.ts` import specifiers — Bun resolves them natively
+and `allowImportingTsExtensions` permits them. `tsc` copies those specifiers
+verbatim into the emitted declarations, and the `.ts` files are not published. So
+every `import … from "./config.ts"` in a shipped `.d.ts` pointed at a file absent
+from the tarball, and anyone importing the package as a library got no types at
+all. True of 19 files and 45 specifiers in 0.1.0.
+
+`rewriteRelativeImportExtensions` looks like the answer and is not: it rewrites
+emitted JavaScript, and this build is `emitDeclarationOnly`. A post-build pass
+rewrites them to `.js`, which is the correct target rather than a bare specifier
+— under `node16` and `bundler` resolution TypeScript maps `./config.js` to the
+`./config.d.ts` beside it, which is exactly what ships.
+
+Verified the way it should have been the first time: install the tarball into an
+empty project and typecheck an import against it. The remaining `node:http` error
+there is the test project lacking `@types/node`, not the package.
+
+Publishing is where a build's assumptions get tested by someone other than the
+author, and both defects found this way — this one and the earlier `types`
+pointing at `dist/index.d.ts` while tsc wrote `dist/src/index.d.ts` — were
+invisible from inside the repo.
