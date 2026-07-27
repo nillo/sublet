@@ -255,9 +255,18 @@ export class AnthropicBackend implements Backend {
 
   private async headers(): Promise<Record<string, string>> {
     const credential = await getFreshCredential("claude-max");
+    // Anthropic takes two credential kinds on two different headers. OAuth
+    // tokens (`sk-ant-oat…`, what a Claude Max subscription yields) go in
+    // `authorization`; console API keys (`sk-ant-api…`) go in `x-api-key` and
+    // are rejected as a bearer. Sending everything as a bearer meant anyone who
+    // put an API key in SUBLET_CLAUDE_TOKEN got a 401 with nothing pointing at
+    // the header as the cause.
+    const isApiKey = credential.token.startsWith("sk-ant-api");
     return {
       "content-type": "application/json",
-      authorization: `Bearer ${credential.token}`,
+      ...(isApiKey
+        ? { "x-api-key": credential.token }
+        : { authorization: `Bearer ${credential.token}` }),
       "anthropic-version": ANTHROPIC_VERSION,
       "anthropic-beta": BETA_HEADERS,
       ...credential.headers,

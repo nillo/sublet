@@ -2,6 +2,7 @@
  * Runtime configuration. Env vars, with CLI flags layered over them.
  */
 
+import { knownModelIds, resolveModel } from "./catalog/models.ts";
 import type { PricingMode } from "./catalog/pricing.ts";
 
 export interface ProxyConfig {
@@ -72,6 +73,24 @@ export function loadConfig(overrides: Partial<ProxyConfig> = {}): ProxyConfig {
  * no auth would let anything on the network spend the user's plan, so this is a
  * hard failure at startup rather than a warning nobody reads.
  */
+/**
+ * A default model that cannot be resolved is a boot-time mistake, not a
+ * request-time one. Left unchecked, a typo in SUBLET_DEFAULT_MODEL surfaces
+ * only on the first request that needed the fallback — by which point the
+ * caller sees a 400 about a model it never asked for.
+ *
+ * An empty value is deliberate and means "do not substitute, 400 instead".
+ */
+export function assertDefaultModel(config: ProxyConfig): void {
+  if (!config.defaultModel) return;
+  if (resolveModel(config.defaultModel)) return;
+  throw new Error(
+    `SUBLET_DEFAULT_MODEL="${config.defaultModel}" is not a known model. ` +
+      `Use one of: ${knownModelIds().join(", ")} — or set it empty to refuse ` +
+      `unknown models with a 400 instead of substituting.`,
+  );
+}
+
 export function assertBindSafety(config: ProxyConfig): void {
   const loopback = config.host === "127.0.0.1" || config.host === "::1" || config.host === "localhost";
   if (!loopback && !config.token) {

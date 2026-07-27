@@ -13,7 +13,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { assertBindSafety, loadConfig, type ProxyConfig } from "./config.ts";
+import { assertBindSafety, assertDefaultModel, loadConfig, type ProxyConfig } from "./config.ts";
 import { ProxyError, badRequest, notFound, payloadTooLarge, toProxyError, unauthorized } from "./errors.ts";
 import { availableBackends } from "./auth/store.ts";
 import { modelsResponse } from "./catalog/pricing.ts";
@@ -538,6 +538,7 @@ export function createProxyServer(config: ProxyConfig): Server {
 export function runProxy(overrides: Partial<ProxyConfig> = {}): Promise<ProxyHandle> {
   const config = loadConfig(overrides);
   assertBindSafety(config);
+  assertDefaultModel(config);
   // Warm the metered catalogue in the background so the first uncatalogued
   // request does not pay the fetch. Failure is non-fatal by design.
   if (config.meteredFallback) void ensureCatalog();

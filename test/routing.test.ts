@@ -14,6 +14,7 @@ import {
 import { normalizeChatRequest } from "../src/openai/normalize.ts";
 import { ProxyError } from "../src/errors.ts";
 import type { OpenAIChatRequest } from "../src/openai/types.ts";
+import { assertDefaultModel } from "../src/config.ts";
 
 const options = { requestId: "t", signal: new AbortController().signal, reasoningBudgetGuard: true };
 const run = (body: OpenAIChatRequest, headerProvider?: string) =>
@@ -190,5 +191,23 @@ describe("routing through the request path", () => {
     // rejects them; the binding carries that forward.
     const { droppedParams } = run({ model: "claude:opus", messages: user, temperature: 0.2 });
     expect(droppedParams).toContain("temperature");
+  });
+});
+
+describe("startup validation", () => {
+  // A typo in SUBLET_DEFAULT_MODEL used to surface only on the first request
+  // that needed the fallback, as a 400 about a model the caller never asked for.
+  test("an unresolvable default model is rejected at boot", () => {
+    expect(() => assertDefaultModel({ defaultModel: "anthropic/typo-model" } as never))
+      .toThrow(/not a known model/);
+  });
+
+  test("a real default model passes", () => {
+    expect(() => assertDefaultModel({ defaultModel: "anthropic/claude-haiku-4.5" } as never))
+      .not.toThrow();
+  });
+
+  test("an empty default is deliberate — refuse rather than substitute", () => {
+    expect(() => assertDefaultModel({ defaultModel: "" } as never)).not.toThrow();
   });
 });

@@ -52,11 +52,22 @@ function configFromFlags(flags: Map<string, string>): Partial<ProxyConfig> {
   const pricing = flags.get("pricing");
   const concurrency = flags.get("concurrency");
   const log = flags.get("log");
+  // A typo in a numeric flag used to reach the server as NaN, which then binds
+  // nothing and reports nothing. Reject it where the user can still see why.
+  const int = (name: string, raw: string, min: number, max: number): number => {
+    const value = Number.parseInt(raw, 10);
+    if (!Number.isInteger(value) || value < min || value > max) {
+      console.error(`${RED}--${name} must be an integer between ${min} and ${max} (got "${raw}")${RESET}`);
+      process.exit(2);
+    }
+    return value;
+  };
+
   if (host) overrides.host = host;
-  if (port) overrides.port = Number.parseInt(port, 10);
+  if (port) overrides.port = int("port", port, 0, 65535);
   if (token) overrides.token = token;
   if (pricing === "zero" || pricing === "list") overrides.pricingMode = pricing;
-  if (concurrency) overrides.maxConcurrency = Number.parseInt(concurrency, 10);
+  if (concurrency) overrides.maxConcurrency = int("concurrency", concurrency, 1, 1024);
   if (log) overrides.logLevel = log as ProxyConfig["logLevel"];
   return overrides;
 }
