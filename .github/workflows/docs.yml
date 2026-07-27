@@ -29,6 +29,9 @@ jobs:
       - name: Install
         working-directory: website
         run: npm ci
+      - name: Check dependency overrides
+        working-directory: website
+        run: npm run check:dependencies
       - name: Build
         working-directory: website
         run: npm run build

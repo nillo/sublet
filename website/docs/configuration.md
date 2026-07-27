@@ -21,6 +21,48 @@ Environment variables, with CLI flags layered over them.
 | `SUBLET_REASONING_BUDGET_GUARD` | — | on (`0` disables) |
 | `SUBLET_MAX_BODY_BYTES` | — | 2 MiB |
 
+## Seeing which route a request took
+
+`SUBLET_LOG=debug` (or `--log debug`) adds one `route` line per request before
+the request is sent upstream:
+
+```text
+route  request_id=chatcmpl-… dialect=openai requested_model=z-ai/glm-5.2
+       outcome=resolved decision=providerOrder resolved_model=z-ai/glm-5.2
+       backend=openrouter upstream_model=z-ai/glm-5.2 pin=providerHeader
+       available_providers=["zai","openrouter"] metered=true metered_fallback=false
+```
+
+The `decision` field identifies the resolver branch:
+
+| decision | meaning |
+|---|---|
+| `catalogDefault` | no preference expressed |
+| `missingModelDefault` | the request carried no `model` |
+| `modelPrefix` | a `provider:model` prefix bound |
+| `openrouterPassthrough` | an `openrouter:` model absent from the local catalogue |
+| `providerOrder` | a provider from the caller's order list bound |
+| `preferenceFallback` | a preference bound nothing and was ignored |
+| `meteredCatalogFallback` | an unknown local model used the live metered catalogue |
+| `defaultSubstitution` | an unservable model was replaced by `SUBLET_DEFAULT_MODEL` |
+
+`pin` reports the winning channel: `modelPrefix`, `providerHeader`,
+`providerBody`, or `none`. `metered` is true whenever the selected route is
+billed; `metered_fallback` is true only when metered routing happened because no
+subscription route could serve the request.
+
+Failures use a structured `failure` field:
+`unknownPrefixedModel`, `prefixProviderUnavailable`, `unknownModelNoFallback`,
+or `providerOrderExhausted`.
+
+When the request omits `model`, `requested_model` is `<omitted>` and
+`route_input` shows the configured default that was resolved.
+
+Model ids are caller-controlled. Log messages and field names are redacted,
+escaped to one physical line, and length-capped. Redaction covers known
+credential formats but cannot guarantee that every opaque secret is recognized,
+so avoid placing secrets in model ids or other request fields.
+
 ## Benchmark mode
 
 Two variables matter whenever a run's *results* are going to be published:

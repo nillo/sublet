@@ -1,10 +1,11 @@
 {
   "name": "sublet-docs",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "scripts": {
     "start": "docusaurus start",
     "build": "docusaurus build",
+    "check:dependencies": "node scripts/check-overrides.cjs && npm audit --audit-level=moderate",
     "serve": "docusaurus serve",
     "clear": "docusaurus clear"
   },
@@ -12,10 +13,18 @@
     "@docusaurus/core": "3.10.2",
     "@docusaurus/preset-classic": "3.10.2",
     "@mdx-js/react": "^3.0.0",
+    "brace-expansion": "file:vendor/brace-expansion-compat",
     "clsx": "^2.0.0",
     "prism-react-renderer": "^2.3.0",
     "react": "^18.0.0",
     "react-dom": "^18.0.0"
+  },
+  "overrides": {
+    "minimatch": {
+      "brace-expansion": "$brace-expansion"
+    },
+    "serialize-javascript": "7.0.5",
+    "uuid": "11.1.1"
   },
   "browserslist": {
     "production": [
