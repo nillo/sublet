@@ -182,9 +182,18 @@ export class AnthropicStreamAssembler {
     for (const blockIndex of this.toolBlocks.values()) {
       out += this.event("content_block_stop", { index: blockIndex });
     }
+    // The full usage block, not just output tokens.
+    //
+    // `message_start` has to go out before any content and therefore before the
+    // backend has told us the prompt size, so it advertises zero. Sending only
+    // `output_tokens` here left that zero standing for the whole turn: an
+    // Anthropic-dialect streaming client saw no input tokens, and any spend cap
+    // computed from them saw a free request. Anthropic's own `message_delta`
+    // carries `output_tokens`; adding the input fields is a superset, and a
+    // client that reads only what it expects is unaffected.
     out += this.event("message_delta", {
       delta: { stop_reason: toStopReason(finishReason), stop_sequence: null },
-      usage: { output_tokens: usage.completionTokens },
+      usage: usageBlock(usage),
     });
     out += this.event("message_stop", {});
     return out;

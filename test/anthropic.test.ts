@@ -264,3 +264,31 @@ describe("SSE assembly", () => {
     expect(payload.usage.output_tokens).toBe(42);
   });
 });
+
+describe("streaming usage accounting", () => {
+  // Regression: message_start must precede any content and therefore precedes
+  // knowing the prompt size, so it advertises zero input tokens. message_delta
+  // used to carry only output_tokens, leaving that zero standing for the whole
+  // turn — an Anthropic-dialect streaming client saw a free request, and any
+  // spend cap computed from it saw nothing to count.
+  test("message_delta reports input tokens, not only output", () => {
+    const assembler = new AnthropicStreamAssembler({
+      id: "msg_test",
+      model: resolveModel("anthropic/claude-haiku-4.5")!,
+    } as never);
+
+    assembler.start({ promptTokens: 0, completionTokens: 0, cachedTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 });
+    const tail = assembler.finish("stop", {
+      promptTokens: 1200, completionTokens: 42, cachedTokens: 300, cacheWriteTokens: 100, reasoningTokens: 0,
+    });
+
+    const delta = tail.split("\n").filter((l) => l.startsWith("data: ")).map((l) => JSON.parse(l.slice(6)))
+      .find((e) => e.type === "message_delta");
+
+    expect(delta.usage.output_tokens).toBe(42);
+    // 1200 total, of which 300 cache reads and 100 cache writes.
+    expect(delta.usage.input_tokens).toBe(800);
+    expect(delta.usage.cache_read_input_tokens).toBe(300);
+    expect(delta.usage.cache_creation_input_tokens).toBe(100);
+  });
+});

@@ -313,7 +313,15 @@ export class OpenAICompatibleBackend implements Backend {
     return {
       text,
       toolCalls,
-      finishReason: toolCalls.length > 0 ? "tool_calls" : mapFinishReason(choice.finish_reason),
+      // A truncated turn stays "length" even when tool calls are present.
+      // Reporting "tool_calls" told the caller its call was complete, so it
+      // would execute half-built arguments rather than retry with a larger
+      // budget — and arguments are precisely what gets cut off first.
+      finishReason: mapFinishReason(choice.finish_reason) === "length"
+        ? "length"
+        : toolCalls.length > 0
+          ? "tool_calls"
+          : mapFinishReason(choice.finish_reason),
       usage: readUsage(json?.usage),
       upstreamModel: json?.model ?? request.model.upstreamId,
       structuredOutputMode: request.responseFormat
