@@ -320,3 +320,29 @@ same trap set.
 One judgement worth stating: a stream only clears a cooldown if it runs to
 completion. A caller that disconnects after the first delta has not shown that
 the backend is healthy again.
+
+### Three more that only a second pair of eyes finds
+
+All three worked on the path they were written for and failed on a neighbouring
+one, which is why normal use never surfaced them.
+
+**Codex parallel tool calls corrupted each other.** The Responses API interleaves
+argument deltas for concurrent calls and tags each with `output_index`. That
+field was parsed and ignored; every delta went to the most recently added call.
+One call in flight and the newest is also the right one — two, and each call gets
+a slice of the other's arguments, so both arrive as invalid JSON for the agent
+loop to execute.
+
+**Anthropic streams reported no input tokens.** `message_start` has to go out
+before any content, and therefore before the backend has said how large the
+prompt was, so it advertises zero. `message_delta` carried only `output_tokens`,
+leaving that zero to stand. A streaming client saw a free request — on a proxy
+whose point is that `usage.cost` keeps client-side spend caps working. Sending
+the full usage block in `message_delta` fixes it: 25 input tokens where it had
+reported 0.
+
+**A truncated tool call was reported as a finished one.** When a turn hit the
+token ceiling mid-tool-call, the presence of tool calls outranked the upstream's
+own `length` finish reason. The caller was told its call was complete and
+executed half-built arguments, rather than retrying with a larger budget —
+and arguments are the first thing truncation removes.
