@@ -272,3 +272,51 @@ schema, then `json_object` on a 400, then validate locally) recovers cleanly:
 Which is why the proxy never quietly downgrades a schema request itself. If it
 did, the client's own repair accounting would report a success that never
 happened.
+
+## Two things that only break on the streaming path
+
+Both were found by review rather than by use, and both matter because the
+non-streaming path worked — so nothing looked wrong until a streaming client
+tried it.
+
+### A forced structured tool call must be unwrapped on both paths
+
+z.ai and Grok ignore `response_format`, so a `json_schema` request rides on a
+forced `emit_structured_response` call whose arguments *are* the answer. The
+non-streaming path unwrapped that back into text. The streaming path forwarded
+the tool-call deltas verbatim:
+
+```
+stream + json_schema, before:  tool_call deltas=1, content=''
+stream + json_schema, after:   tool_call deltas=0, content='{"city":"Utrecht"}'
+```
+
+A client that asked for JSON got an empty message plus a call to a tool it had
+never declared — and since the schema was honoured, nothing upstream had failed.
+
+Two details are easy to get wrong. Arguments arrive in fragments, so they must be
+accumulated before being emitted: a partial JSON delta is not JSON. And the
+finish reason has to become `stop` rather than `tool_calls`, because the turn
+produced exactly what was requested and the caller cannot act on a call it never
+made.
+
+### Cooldowns have to be recorded where the failure happens
+
+`noteFailure` and `clearCooldown` were called in each handler's non-streaming
+branch only. A 429 or 402 raised mid-stream was therefore forgotten, and a clean
+stream never lifted an earlier cooldown.
+
+Since most agent clients stream by default, the persisted cooldowns did nothing
+for the common case — a documented feature that was quietly inert wherever it
+mattered most.
+
+The interesting part is *why* it was missed. Two handlers, each with a streaming
+and a non-streaming branch, is four places to write the same four lines, and the
+two that got them were the two that were written first. The fix routes all four
+through one pair of helpers, so the next divergence is impossible rather than
+merely absent. Adding the missing calls in two more places would have left the
+same trap set.
+
+One judgement worth stating: a stream only clears a cooldown if it runs to
+completion. A caller that disconnects after the first delta has not shown that
+the backend is healthy again.

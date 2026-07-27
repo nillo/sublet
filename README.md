@@ -12,7 +12,7 @@ subscriptions you already pay for.
 [Findings](https://proofofwork-agency.github.io/sublet/docs/findings)
 
 [![docs](https://img.shields.io/badge/docs-github.io-1f6feb)](https://proofofwork-agency.github.io/sublet/)
-[![tests](https://img.shields.io/badge/tests-140%20passing-2ea043)](#development)
+[![tests](https://img.shields.io/badge/tests-150%20passing-2ea043)](#development)
 [![runtime deps](https://img.shields.io/badge/runtime%20deps-0-2ea043)](#)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
@@ -173,7 +173,8 @@ evidence in [the findings doc](https://proofofwork-agency.github.io/sublet/docs/
 - **Structured output degrades in order.** Anthropic compiles strict schemas into
   a decoding grammar with an undocumented ~3 KB ceiling. Over it, `sublet` falls
   to forced non-strict tool use, which has no such limit.
-- **Quota exhaustion is 402, not 429**, and cooldowns survive restarts.
+- **Quota exhaustion is 402, not 429**, and cooldowns survive restarts —
+  including on the streaming path, which is where agent clients actually live.
 - **Cost is reported even though it's free** — `usage.cost` is what the call would
   have cost metered, so client-side spend caps keep working.
 
@@ -204,7 +205,7 @@ a warning: the process holds live subscription credentials.
 ## Development
 
 ```bash
-bun run check     # typecheck + 140 tests, no network
+bun run check     # typecheck + 150 tests, no network
 bun run matrix    # live: every model × route × capability
 bun run probe     # capability probe (spends a little quota)
 ```
