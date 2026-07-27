@@ -21,7 +21,7 @@ import { catalogEntries, ensureCatalog } from "./catalog/openrouter-catalog.ts";
 import { requireBackend } from "./backends/registry.ts";
 import { normalizeChatRequest } from "./openai/normalize.ts";
 import {
-  buildChatResponse, chunkFinal, chunkOpen, chunkText, chunkToolCall,
+  buildChatResponse, chunkFinal, chunkOpen, chunkText, chunkToolCall, chunkUsage,
   stripJsonFence, type RespondContext,
 } from "./openai/respond.ts";
 import { normalizeAnthropicRequest, type AnthropicMessagesRequest } from "./anthropic/ingress.ts";
@@ -336,7 +336,10 @@ async function handleChatCompletions(
       }
     }
     if (wantsJson && buffered) await write(chunkText(context, stripJsonFence(buffered)));
-    await write(chunkFinal(context, finishReason, usage, includeUsage));
+    await write(chunkFinal(context, finishReason));
+    // Usage rides in its own trailing chunk with empty `choices`, which is where
+    // clients written against OpenAI's spec look for it.
+    if (includeUsage) await write(chunkUsage(context, usage));
     await send("data: [DONE]\n\n");
     res.end();
     log.info("stream complete", {

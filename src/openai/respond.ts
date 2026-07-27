@@ -156,8 +156,6 @@ export function chunkToolCall(
 export function chunkFinal(
   context: RespondContext,
   finishReason: string,
-  usage: TokenUsage,
-  includeUsage: boolean,
 ): OpenAIChatChunk {
   return {
     id: context.id,
@@ -165,7 +163,26 @@ export function chunkFinal(
     created: context.created,
     model: context.model.id,
     choices: [{ index: 0, delta: {}, finish_reason: finishReason }],
-    ...(includeUsage ? { usage: buildUsage(context.model, usage, context.pricingMode) } : {}),
+  };
+}
+
+/**
+ * The usage-only chunk that follows the final one.
+ *
+ * OpenAI delivers usage in a separate trailing chunk with an **empty** `choices`
+ * array when `stream_options.include_usage` is set, and clients written against
+ * that read usage only from a chunk shaped that way. Attaching it to the chunk
+ * that carries `finish_reason` — as this did — means a strict client sees no
+ * usage at all, so a spend cap computed from a stream had nothing to count.
+ */
+export function chunkUsage(context: RespondContext, usage: TokenUsage): OpenAIChatChunk {
+  return {
+    id: context.id,
+    object: "chat.completion.chunk",
+    created: context.created,
+    model: context.model.id,
+    choices: [],
+    usage: buildUsage(context.model, usage, context.pricingMode),
   };
 }
 

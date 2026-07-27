@@ -418,7 +418,9 @@ export class OpenAICompatibleBackend implements Backend {
         },
         body: JSON.stringify({
           model: this.config.healthModel,
-          max_tokens: 1024, // reasoning models need headroom or they return empty
+          // Above the highest reasoningBudgetFloor in the catalogue (glm-4.6, 2048),
+          // so the probe cannot fail on the very trap it exists to detect.
+          max_tokens: 4096,
           messages: [{ role: "user", content: "Reply with exactly: OK" }],
         }),
         signal: AbortSignal.timeout(30_000),
@@ -427,8 +429,22 @@ export class OpenAICompatibleBackend implements Backend {
         const text = await response.text().catch(() => "");
         return { ok: false, detail: `HTTP ${response.status} ${text.slice(0, 120).replace(/\s+/g, " ")}` };
       }
-      const json = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
-      const content = json.choices?.[0]?.message?.content ?? "";
+      const json = (await response.json()) as {
+        choices?: Array<{ message?: { content?: string }; finish_reason?: string }>;
+      };
+      const choice = json.choices?.[0];
+      const content = choice?.message?.content ?? "";
+      // An empty completion is a failure, not a pass. A reasoning model that
+      // spends its whole budget thinking answers 200 with nothing in it, and
+      // reporting that as healthy is how `doctor` ends up vouching for a backend
+      // that returns blanks to every caller.
+      if (content.trim() === "") {
+        return {
+          ok: false,
+          detail: `answered 200 with empty content (finish_reason=${choice?.finish_reason ?? "?"}) — ` +
+            `usually the whole output budget went to reasoning`,
+        };
+      }
       return { ok: true, detail: `ok (${JSON.stringify(content.slice(0, 24))})` };
     } catch (error) {
       return { ok: false, detail: String(error).slice(0, 120) };

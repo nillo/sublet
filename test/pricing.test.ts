@@ -10,6 +10,7 @@ import { describe, expect, test } from "bun:test";
 import { MODELS, resolveModel } from "../src/catalog/models.ts";
 import { computeCost, perTokenString, toOpenRouterModel, modelsResponse } from "../src/catalog/pricing.ts";
 import type { TokenUsage } from "../src/backends/types.ts";
+import { chunkFinal, chunkUsage } from "../src/openai/respond.ts";
 
 const usage = (over: Partial<TokenUsage> = {}): TokenUsage => ({
   promptTokens: 0, completionTokens: 0, cachedTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, ...over,
@@ -139,5 +140,35 @@ describe("model resolution", () => {
   test("catalogue has no duplicate ids", () => {
     const ids = MODELS.map((m) => m.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("streaming usage chunk shape", () => {
+  const context = {
+    id: "chatcmpl-x",
+    created: 0,
+    model: resolveModel("z-ai/glm-5.2")!,
+    pricingMode: "list" as const,
+  };
+  const usage = {
+    promptTokens: 17, completionTokens: 156,
+    cachedTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0,
+  };
+
+  // OpenAI delivers usage in a trailing chunk whose `choices` array is empty,
+  // and clients written against that read it nowhere else. Attaching usage to
+  // the chunk carrying finish_reason left a strict client with none at all, so
+  // a spend cap computed from a stream had nothing to count.
+  test("usage rides in its own chunk with empty choices", () => {
+    const final = chunkFinal(context, "stop");
+    expect(final.choices).toHaveLength(1);
+    expect(final.choices[0]?.finish_reason).toBe("stop");
+    expect((final as { usage?: unknown }).usage).toBeUndefined();
+
+    const trailing = chunkUsage(context, usage);
+    expect(trailing.choices).toEqual([]);
+    expect(trailing.usage?.prompt_tokens).toBe(17);
+    expect(trailing.usage?.completion_tokens).toBe(156);
+    expect(typeof trailing.usage?.cost).toBe("number");
   });
 });

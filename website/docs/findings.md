@@ -406,3 +406,25 @@ report a healthy backend as a 401.
 
 The general shape is worth keeping: a diagnostic that mutates what it measures
 has to be opt-in, however useful the answer.
+
+### Two more that reported success they had not earned
+
+**A health check that passed on an empty answer.** `health()` returned `ok` for
+any HTTP 200, including one whose `content` was an empty string — which is
+exactly what a reasoning model produces when its whole budget goes to thinking.
+So `doctor` could vouch for a backend that returns blanks to every caller. Worse,
+the probe itself asked for `max_tokens: 1024`, below GLM-4.6's measured 2048
+floor, so it could trip the very trap it exists to detect. It now fails on an
+empty completion, names the likely cause, and asks for enough headroom to clear
+the highest floor in the catalogue.
+
+**Streaming usage in the wrong chunk.** OpenAI delivers usage in a *trailing*
+chunk whose `choices` array is empty, and clients written against that read it
+nowhere else. Attaching usage to the chunk carrying `finish_reason` meant a
+strict client saw none at all — so a spend cap computed from a stream had nothing
+to count, on a proxy whose reason for reporting cost is to keep those caps
+working. Verified on the wire: one finish chunk, then one usage-only chunk
+carrying prompt, completion and cost.
+
+Both belong to the same family as the Anthropic `message_delta` defect above: the
+numbers existed, and were delivered somewhere the client was not looking.
