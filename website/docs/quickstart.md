@@ -36,6 +36,23 @@ bun run serve
 There is nothing to configure. `sublet` reads the credentials your CLIs already
 wrote — **read-only, and never written back**.
 
+## After you re-login to a CLI
+
+Nothing to restart. The proxy keeps its own refreshed copy of each credential,
+and that copy can be unexpired and still belong to a token family the provider
+revoked when you logged in again — nothing local distinguishes the two. Only the
+upstream knows, and it says so with a 401.
+
+So expect **one** 401 from that backend, then recovery: the rejected copy is
+dropped and the next request uses what your CLI just wrote. A capability sweep
+shows this as a single failing cell that passes on a re-run.
+
+`doctor --renew` is the one command that does *not* heal it for free — it redeems
+a refresh token to prove renewal works, and both providers invalidate a token on
+redemption. Plain `doctor` reports without spending anything.
+
+## Reading `doctor`
+
 `doctor` is the command to reach for whenever something is wrong:
 
 ```
