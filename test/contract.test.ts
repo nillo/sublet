@@ -120,9 +120,24 @@ describe("error envelope", () => {
   });
 
   test("oversize body is rejected with 413", async () => {
-    const huge = "x".repeat(3 * 1024 * 1024); // default cap is 2 MiB
-    const response = await post({ model: "opus", messages: [{ role: "user", content: huge }] });
-    expect(response.status).toBe(413);
+    // The cap is set explicitly rather than inherited from the default, which
+    // is 32 MiB so that an ordinary base64 image fits. Hard-coding a size that
+    // happened to exceed the old 2 MiB default made this test a tripwire on the
+    // default rather than on the cap it is meant to check.
+    const small = await runProxy({ port: 0, host: "127.0.0.1", logLevel: "silent", maxBodyBytes: 64 * 1024 });
+    try {
+      const huge = "x".repeat(128 * 1024);
+      const response = await fetch(`${small.url}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ model: "opus", messages: [{ role: "user", content: huge }] }),
+      });
+      expect(response.status).toBe(413);
+      // Truncated mid-upload, so the socket cannot carry another request.
+      expect(response.headers.get("connection")).toBe("close");
+    } finally {
+      await small.close();
+    }
   });
 });
 

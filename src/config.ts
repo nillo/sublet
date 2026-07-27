@@ -33,7 +33,10 @@ const DEFAULTS = {
   port: 8788,
   // 2 MiB. Large schemas plus a long transcript get big; the openai5.6 gateway's
   // 1 MiB default was tight enough to reject real requests.
-  maxBodyBytes: 2 * 1024 * 1024,
+  // 32 MiB. Most models here declare vision, and base64 inflates by ~33%%, so
+  // a 2 MiB cap rejected a single ordinary photo with a 413 before the
+  // request ever reached a backend. SUBLET_MAX_BODY_BYTES lowers it again.
+  maxBodyBytes: 32 * 1024 * 1024,
   maxConcurrency: 4,
 } as const;
 

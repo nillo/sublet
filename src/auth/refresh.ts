@@ -124,6 +124,9 @@ async function postToken(
   let response: Response;
   try {
     response = await fetch(url, {
+      // This endpoint never legitimately redirects; following one could
+      // only carry a live credential somewhere unintended.
+      redirect: "error",
       method: "POST",
       headers: {
         "content-type": encoding === "json" ? "application/json" : "application/x-www-form-urlencoded",

@@ -156,6 +156,9 @@ export class CodexBackend implements Backend {
     request.signal.addEventListener("abort", onAbort, { once: true });
     try {
       return await fetch(API_URL, {
+        // This endpoint never legitimately redirects; following one could
+        // only carry a live credential somewhere unintended.
+        redirect: "error",
         method: "POST",
         headers: await this.headers(),
         body: JSON.stringify(buildBody(request)),
@@ -310,6 +313,9 @@ export class CodexBackend implements Backend {
   async health(): Promise<{ ok: boolean; detail: string }> {
     try {
       const response = await fetch(API_URL, {
+        // This endpoint never legitimately redirects; following one could
+        // only carry a live credential somewhere unintended.
+        redirect: "error",
         method: "POST",
         headers: await this.headers(),
         body: JSON.stringify({

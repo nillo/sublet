@@ -91,6 +91,9 @@ function toEntry(raw: RawModel): ModelEntry | null {
 
 async function load(): Promise<CacheState> {
   const response = await fetch(CATALOG_URL, {
+    // This endpoint never legitimately redirects; following one could
+    // only carry a live credential somewhere unintended.
+    redirect: "error",
     headers: { accept: "application/json" },
     signal: AbortSignal.timeout(20_000),
   });
