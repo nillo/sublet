@@ -18,8 +18,10 @@ import { badRequest, notFound } from "../errors.ts";
 import type { BackendId } from "../backends/types.ts";
 import type { ModelEntry } from "../catalog/models.ts";
 import {
-  normalizeBackendName, resolveRoute, UnknownModelError, UnroutableModelError,
+  normalizeBackendName, UnknownModelError, UnroutableModelError,
 } from "../catalog/models.ts";
+import { nullLogger, type Logger } from "../runtime/log.ts";
+import { resolveAndLogRoute, type RoutePin, type SourcedPreference } from "../runtime/route.ts";
 import type {
   CompletionRequest, ContentPart, Effort, NormalizedMessage,
   NormalizedTool, ResponseFormat, ToolCall, ToolChoice,
@@ -68,6 +70,8 @@ export interface AnthropicNormalizeOptions {
   /** Model used when none is given or the requested one cannot be served. */
   defaultModel?: string;
   headerProvider?: string | undefined;
+  /** Emits the `route` decision event. Omit to resolve without logging. */
+  log?: Logger | undefined;
 }
 
 export interface AnthropicNormalizeResult {
@@ -226,14 +230,24 @@ function normalizeResponseFormat(raw: unknown): ResponseFormat | undefined {
   };
 }
 
-function providerPreference(headerProvider: string | undefined): BackendId[] {
-  if (!headerProvider) return [];
+/**
+ * The Anthropic dialect has no body-level routing block, so the header is the
+ * only preference channel here — but the shape matches the OpenAI side so both
+ * can share one resolver wrapper.
+ */
+function providerPreference(headerProvider: string | undefined): SourcedPreference {
   const order: BackendId[] = [];
-  for (const name of headerProvider.split(",")) {
-    const backend = normalizeBackendName(name);
-    if (backend && !order.includes(backend)) order.push(backend);
+  const sources = new Map<BackendId, RoutePin>();
+  if (headerProvider) {
+    for (const name of headerProvider.split(",")) {
+      const backend = normalizeBackendName(name);
+      if (backend && !order.includes(backend)) {
+        order.push(backend);
+        sources.set(backend, "providerHeader");
+      }
+    }
   }
-  return order;
+  return { order, sources, allowFallbacks: true };
 }
 
 export function normalizeAnthropicRequest(
@@ -242,7 +256,8 @@ export function normalizeAnthropicRequest(
 ): AnthropicNormalizeResult {
   // A missing model is not an error: fall back to the configured default so a
   // client that never sets one still works.
-  const modelName = asString(body.model) ?? options.defaultModel ?? null;
+  const provided = asString(body.model);
+  const modelName = provided ?? options.defaultModel ?? null;
   if (!modelName) throw badRequest("`model` is required", "missing_model");
 
   // Anthropic requires max_tokens; be forgiving and default rather than reject,
@@ -254,11 +269,15 @@ export function normalizeAnthropicRequest(
   let availableProviders: BackendId[];
   let substitutedFor: string | undefined;
   try {
-    const route = resolveRoute(modelName, {
-      order: providerPreference(options.headerProvider),
+    const route = resolveAndLogRoute(options.log ?? nullLogger, {
+      input: modelName,
+      modelProvided: provided != null,
+      preference: providerPreference(options.headerProvider),
       allowMeteredFallback: options.meteredFallback !== false,
       meteredAvailable: options.meteredAvailable !== false,
-      ...(options.defaultModel ? { defaultModel: options.defaultModel } : {}),
+      defaultModel: options.defaultModel,
+      dialect: "anthropic",
+      requestId: options.requestId,
     });
     model = route.model;
     pinnedProvider = route.pinned;

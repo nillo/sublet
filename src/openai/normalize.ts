@@ -23,8 +23,10 @@ import { badRequest, notFound } from "../errors.ts";
 import type { BackendId } from "../backends/types.ts";
 import type { ModelEntry } from "../catalog/models.ts";
 import {
-  normalizeBackendName, resolveRoute, UnknownModelError, UnroutableModelError,
+  normalizeBackendName, UnknownModelError, UnroutableModelError,
 } from "../catalog/models.ts";
+import { nullLogger, type Logger } from "../runtime/log.ts";
+import { resolveAndLogRoute, type RoutePin, type SourcedPreference } from "../runtime/route.ts";
 import type {
   CompletionRequest, ContentPart, Effort, NormalizedMessage,
   NormalizedTool, ResponseFormat, ToolCall, ToolChoice,
@@ -68,6 +70,8 @@ export interface NormalizeOptions {
   defaultModel?: string;
   /** Provider pinned by the `x-sublet-provider` header, if any. */
   headerProvider?: string | undefined;
+  /** Emits the `route` decision event. Omit to resolve without logging. */
+  log?: Logger | undefined;
 }
 
 /**
@@ -83,14 +87,20 @@ export interface NormalizeOptions {
 function providerPreference(
   body: OpenAIChatRequest,
   headerProvider: string | undefined,
-): { order: BackendId[]; allowFallbacks: boolean } {
+): SourcedPreference {
   const order: BackendId[] = [];
+  // Remembers which channel contributed each backend, so a route log can say
+  // whether the header or the body is what actually steered the request.
+  const sources = new Map<BackendId, RoutePin>();
   let allowFallbacks = true;
 
   if (headerProvider) {
     for (const name of headerProvider.split(",")) {
       const backend = normalizeBackendName(name);
-      if (backend && !order.includes(backend)) order.push(backend);
+      if (backend && !order.includes(backend)) {
+        order.push(backend);
+        sources.set(backend, "providerHeader");
+      }
     }
   }
 
@@ -103,13 +113,16 @@ function providerPreference(
     for (const name of listed) {
       if (typeof name !== "string") continue;
       const backend = normalizeBackendName(name);
-      if (backend && !order.includes(backend)) order.push(backend);
+      if (backend && !order.includes(backend)) {
+        order.push(backend);
+        sources.set(backend, "providerBody");
+      }
     }
     // `only` is an exclusive list; so is an explicit allow_fallbacks:false.
     if (raw.allow_fallbacks === false || Array.isArray(raw.only)) allowFallbacks = false;
   }
 
-  return { order, allowFallbacks };
+  return { order, sources, allowFallbacks };
 }
 
 export interface NormalizeResult {
@@ -284,7 +297,8 @@ export function normalizeChatRequest(
 ): NormalizeResult {
   // A missing model is not an error: fall back to the configured default so a
   // client that never sets one still works.
-  const modelName = asString(body.model) ?? options.defaultModel ?? null;
+  const provided = asString(body.model);
+  const modelName = provided ?? options.defaultModel ?? null;
   if (!modelName) throw badRequest("`model` is required", "missing_model");
 
   const preference = providerPreference(body, options.headerProvider);
@@ -293,12 +307,15 @@ export function normalizeChatRequest(
   let availableProviders: BackendId[];
   let substitutedFor: string | undefined;
   try {
-    const route = resolveRoute(modelName, {
-      order: preference.order,
-      allowFallbacks: preference.allowFallbacks,
+    const route = resolveAndLogRoute(options.log ?? nullLogger, {
+      input: modelName,
+      modelProvided: provided != null,
+      preference,
       allowMeteredFallback: options.meteredFallback !== false,
       meteredAvailable: options.meteredAvailable !== false,
-      ...(options.defaultModel ? { defaultModel: options.defaultModel } : {}),
+      defaultModel: options.defaultModel,
+      dialect: "openai",
+      requestId: options.requestId,
     });
     model = route.model;
     pinnedProvider = route.pinned;

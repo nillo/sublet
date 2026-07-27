@@ -146,3 +146,15 @@ export function resetCatalog(): void {
   cache = null;
   inFlight = null;
 }
+
+/**
+ * Test seam: populate the cache without a network round trip, so the metered
+ * fallback path can be exercised deterministically.
+ */
+export function seedCatalog(entries: ModelEntry[]): void {
+  cache = {
+    fetchedAt: Date.now(),
+    models: new Map(entries.map((entry) => [entry.id.trim().toLowerCase(), entry])),
+  };
+  inFlight = null;
+}

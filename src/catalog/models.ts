@@ -590,6 +590,29 @@ export interface RoutePreference {
   defaultModel?: string;
 }
 
+/**
+ * Which branch of `resolveRoute` produced the answer.
+ *
+ * These are not cosmetic: `catalogDefault` and `preferenceFallback` return from
+ * the same statement but mean opposite things to an operator — "nobody asked for
+ * a provider" versus "somebody asked and did not get it".
+ */
+export type RouteDecision =
+  | "modelPrefix"            // `provider:model` prefix bound successfully
+  | "openrouterPassthrough"  // `openrouter:` prefix, model not in the local catalogue
+  | "providerOrder"          // a provider from the caller's order list bound
+  | "preferenceFallback"     // an order was given, none bound, fallbacks allowed
+  | "catalogDefault"         // no preference expressed
+  | "meteredCatalogFallback" // unknown locally, served metered off the live catalogue
+  | "defaultSubstitution";   // unservable, swapped for the configured default
+
+/** Why a route could not be resolved. Distinct from the two error classes. */
+export type RouteFailure =
+  | "unknownPrefixedModel"      // recognized provider prefix, unknown model after it
+  | "prefixProviderUnavailable" // known model, not served by the prefixed provider
+  | "unknownModelNoFallback"    // unknown model and every fallback was unavailable
+  | "providerOrderExhausted";   // known model, no order match, allow_fallbacks false
+
 export interface RouteResolution {
   model: ModelEntry;
   /** True when the caller pinned the provider rather than taking the default. */
@@ -598,10 +621,27 @@ export interface RouteResolution {
   available: BackendId[];
   /** Set when the requested model could not be served and a default was used. */
   substitutedFor?: string;
+  /** Which branch produced this route. */
+  decision: RouteDecision;
+  /**
+   * The backend matched out of the caller's order list, when that is what won.
+   * Callers join this against their own preference sources to recover whether
+   * the header or the body supplied it — `order` arrives here already flattened.
+   */
+  matchedFromOrder?: BackendId;
 }
 
-export class UnknownModelError extends Error {}
-export class UnroutableModelError extends Error {}
+/** Carries the structured reason so callers never parse the message text. */
+export class UnknownModelError extends Error {
+  constructor(message: string, readonly failure: RouteFailure, readonly available: BackendId[] = []) {
+    super(message);
+  }
+}
+export class UnroutableModelError extends Error {
+  constructor(message: string, readonly failure: RouteFailure, readonly available: BackendId[] = []) {
+    super(message);
+  }
+}
 
 /**
  * Resolve `model` (+ optional provider preference) to a concrete route.
@@ -624,19 +664,27 @@ export function resolveRoute(input: string, preference: RoutePreference = {}): R
       const base = resolveModel(rest);
       if (!base) {
         if (candidate === "openrouter") {
-          return { model: passthroughEntry(rest), pinned: true, available: ["openrouter"] };
+          return {
+            model: passthroughEntry(rest),
+            pinned: true,
+            available: ["openrouter"],
+            decision: "openrouterPassthrough",
+          };
         }
         throw new UnknownModelError(
           `unknown model "${rest}". Known models: ${knownModelIds().join(", ")}`,
+          "unknownPrefixedModel",
         );
       }
       const bound = bind(base, candidate);
       if (!bound) {
         throw new UnroutableModelError(
           `"${base.id}" is not available via ${candidate}. Available: ${providersFor(base).join(", ")}`,
+          "prefixProviderUnavailable",
+          providersFor(base),
         );
       }
-      return { model: bound, pinned: true, available: providersFor(base) };
+      return { model: bound, pinned: true, available: providersFor(base), decision: "modelPrefix" };
     }
   }
 
@@ -647,7 +695,12 @@ export function resolveRoute(input: string, preference: RoutePreference = {}): R
     // this proxy should keep working rather than hit a wall.
     const metered = preference.meteredAvailable === false ? null : lookupCatalog(trimmed);
     if (metered && preference.allowMeteredFallback !== false) {
-      return { model: metered, pinned: false, available: ["openrouter"] };
+      return {
+        model: metered,
+        pinned: false,
+        available: ["openrouter"],
+        decision: "meteredCatalogFallback",
+      };
     }
     // Last resort: serve it on the default model rather than failing. Reported
     // as `substitutedFor` so the caller can see it got something other than what
@@ -660,12 +713,14 @@ export function resolveRoute(input: string, preference: RoutePreference = {}): R
           pinned: false,
           available: providersFor(fallback),
           substitutedFor: trimmed,
+          decision: "defaultSubstitution",
         };
       }
     }
     throw new UnknownModelError(
       `unknown model "${trimmed}". Subscription-backed models: ${knownModelIds().join(", ")}. ` +
         `Any other model can be served metered through OpenRouter — set OPENROUTER_API_KEY.`,
+      "unknownModelNoFallback",
     );
   }
   const available = providersFor(base);
@@ -674,17 +729,27 @@ export function resolveRoute(input: string, preference: RoutePreference = {}): R
   const order = preference.order ?? [];
   for (const wanted of order) {
     const bound = bind(base, wanted);
-    if (bound) return { model: bound, pinned: true, available };
+    if (bound) {
+      return { model: bound, pinned: true, available, decision: "providerOrder", matchedFromOrder: wanted };
+    }
   }
   if (order.length > 0 && preference.allowFallbacks === false) {
     throw new UnroutableModelError(
       `"${base.id}" is not available via ${order.join(", ")} and allow_fallbacks is false. ` +
         `Available: ${available.join(", ")}`,
+      "providerOrderExhausted",
+      available,
     );
   }
 
-  // 3. catalogue default
-  return { model: base, pinned: false, available };
+  // 3. catalogue default. Reached two ways, and the distinction matters to
+  // anyone debugging why their provider pin did nothing.
+  return {
+    model: base,
+    pinned: false,
+    available,
+    decision: order.length > 0 ? "preferenceFallback" : "catalogDefault",
+  };
 }
 
 export function modelsForBackend(backend: BackendId): ModelEntry[] {

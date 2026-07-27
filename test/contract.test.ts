@@ -4,19 +4,33 @@
  * These assert the behaviours real clients depend on, each traceable to an
  * observed requirement rather than invented. No upstream is contacted: every
  * case here either fails before dispatch or hits an open route.
+ *
+ * That last sentence is load-bearing and was once untrue. Two cases here used to
+ * POST a completion whose model resolved to a real backend, so on any machine
+ * holding a Claude credential they spent subscription quota and inherited the
+ * backend's 300s timeout against Bun's 5s per-test deadline — a test that failed
+ * on network weather. Anything asserting behaviour *after* dispatch belongs in a
+ * unit test against the response builder, not here. If you add a case that POSTs
+ * a completion, make it fail before dispatch.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { runProxy, type ProxyHandle } from "../src/server.ts";
 import { assertBindSafety, loadConfig } from "../src/config.ts";
 import { ProxyError, mapUpstreamStatus, parseRetryAfter } from "../src/errors.ts";
+import { normalizeChatRequest } from "../src/openai/normalize.ts";
+import { buildChatResponse } from "../src/openai/respond.ts";
 
 let handle: ProxyHandle;
 let base: string;
 
 beforeAll(async () => {
   // Port 0 => the OS picks a free one, so tests never collide with a running server.
-  handle = await runProxy({ port: 0, host: "127.0.0.1", logLevel: "silent" });
+  // `meteredFallback: false` also stops runProxy warming the OpenRouter catalogue,
+  // which is a background network fetch this file must not make.
+  handle = await runProxy({
+    port: 0, host: "127.0.0.1", logLevel: "silent", meteredFallback: false,
+  });
   base = handle.url;
 });
 
@@ -91,22 +105,63 @@ describe("error envelope", () => {
   // An unroutable model no longer hard-fails: it degrades to the default model
   // (a cheap subscription-backed one) so a client whose model list predates this
   // proxy keeps working. The substitution is always reported, never silent.
-  test("an unservable model falls back to the default and says so", async () => {
-    const response = await post({ model: "totally-made-up/model", messages: [{ role: "user", content: "hi" }] });
-    // Either it was served on the default, or the default's backend has no
-    // credential in this environment — but it must never be an unexplained 400.
-    if (response.status === 200) {
-      const body = (await response.json()) as { model: string; sublet: Record<string, unknown> };
-      expect(body.sublet["substituted_for"]).toBe("totally-made-up/model");
-      expect(body.model).toBe("anthropic/claude-haiku-4.5");
-    } else {
-      expect([404, 502, 503]).toContain(response.status);
-    }
+  //
+  // Asserted against the response builder rather than over HTTP. Driving this
+  // through the server would dispatch to the default model's real backend on any
+  // machine that has a Claude credential — spending subscription quota and
+  // making the result depend on upstream latency. The contract worth pinning is
+  // that the substitution reaches the `sublet` extension, and that is here.
+  test("an unservable model falls back to the default and says so", () => {
+    const { request, substitutedFor } = normalizeChatRequest(
+      { model: "totally-made-up/model", messages: [{ role: "user", content: "hi" }] },
+      {
+        requestId: "t",
+        signal: new AbortController().signal,
+        reasoningBudgetGuard: true,
+        meteredAvailable: false,
+        defaultModel: "anthropic/claude-haiku-4.5",
+      },
+    );
+    expect(request.model.id).toBe("anthropic/claude-haiku-4.5");
+    expect(substitutedFor).toBe("totally-made-up/model");
+
+    const body = buildChatResponse(
+      {
+        text: "ok",
+        toolCalls: [],
+        finishReason: "stop",
+        usage: {
+          promptTokens: 1, completionTokens: 1, cachedTokens: 0,
+          cacheWriteTokens: 0, reasoningTokens: 0,
+        },
+        upstreamModel: "claude-haiku-4-5",
+      },
+      {
+        id: "chatcmpl-t",
+        created: 0,
+        model: request.model,
+        pricingMode: "list",
+        substitutedFor,
+      },
+    );
+    expect(body.model).toBe("anthropic/claude-haiku-4.5");
+    const sublet = body.sublet as Record<string, unknown>;
+    expect(sublet["substituted_for"]).toBe("totally-made-up/model");
+    expect(sublet["substituted_reason"]).toBeDefined();
   });
 
   test("a missing model uses the default rather than erroring", async () => {
-    const response = await post({ messages: [{ role: "user", content: "hi" }] });
-    expect(response.status).not.toBe(400);
+    // Pin a provider the default model cannot reach, so resolution fails *after*
+    // the default has been applied but *before* any upstream dispatch. A 404
+    // proves the default was substituted; a 400 `missing_model` would mean it
+    // never was. Asserting only "not 400" would instead send a live request.
+    const response = await post({
+      messages: [{ role: "user", content: "hi" }],
+      provider: { only: ["zai"] },
+    });
+    expect(response.status).toBe(404);
+    const body = (await response.json()) as { error?: { code?: string } };
+    expect(body.error?.code).toBe("model_not_available_on_provider");
   });
 
   test("empty messages is a 400", async () => {
@@ -124,7 +179,9 @@ describe("error envelope", () => {
     // is 32 MiB so that an ordinary base64 image fits. Hard-coding a size that
     // happened to exceed the old 2 MiB default made this test a tripwire on the
     // default rather than on the cap it is meant to check.
-    const small = await runProxy({ port: 0, host: "127.0.0.1", logLevel: "silent", maxBodyBytes: 64 * 1024 });
+    const small = await runProxy({
+      port: 0, host: "127.0.0.1", logLevel: "silent", meteredFallback: false, maxBodyBytes: 64 * 1024,
+    });
     try {
       const huge = "x".repeat(128 * 1024);
       const response = await fetch(`${small.url}/v1/chat/completions`, {
@@ -146,7 +203,9 @@ describe("authentication", () => {
   let securedBase: string;
 
   beforeAll(async () => {
-    secured = await runProxy({ port: 0, host: "127.0.0.1", token: "s3cret", logLevel: "silent" });
+    secured = await runProxy({
+      port: 0, host: "127.0.0.1", token: "s3cret", logLevel: "silent", meteredFallback: false,
+    });
     securedBase = secured.url;
   });
   afterAll(async () => { await secured?.close(); });

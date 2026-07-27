@@ -12,7 +12,7 @@ subscriptions you already pay for.
 [Findings](https://proofofwork-agency.github.io/sublet/docs/findings)
 
 [![docs](https://img.shields.io/badge/docs-github.io-1f6feb)](https://proofofwork-agency.github.io/sublet/)
-[![tests](https://img.shields.io/badge/tests-163%20passing-2ea043)](#development)
+[![tests](https://img.shields.io/badge/tests-194%20passing-2ea043)](#development)
 [![runtime deps](https://img.shields.io/badge/runtime%20deps-0-2ea043)](#)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
@@ -207,10 +207,59 @@ evidence in [the findings doc](https://proofofwork-agency.github.io/sublet/docs/
 Binding a non-loopback address without `SUBLET_TOKEN` is a **startup error**, not
 a warning: the process holds live subscription credentials.
 
+### Seeing which route a request took
+
+`SUBLET_LOG=debug` (or `--log debug`) adds one `route` line per request, before
+the request is sent upstream:
+
+```
+route  request_id=chatcmpl-… dialect=openai requested_model=z-ai/glm-5.2
+       outcome=resolved decision=providerOrder resolved_model=z-ai/glm-5.2
+       backend=openrouter upstream_model=z-ai/glm-5.2 pin=providerHeader
+       available_providers=["zai","openrouter"] metered=true metered_fallback=false
+```
+
+`decision` is what the resolver actually did, and the distinctions are the point:
+
+| decision | meaning |
+|---|---|
+| `catalogDefault` | no preference expressed |
+| `missingModelDefault` | the request carried no `model` at all |
+| `modelPrefix` | a `provider:model` prefix bound |
+| `openrouterPassthrough` | `openrouter:` prefix, model not in the local catalogue |
+| `providerOrder` | a provider from the caller's order list bound |
+| `preferenceFallback` | a preference **was** given, bound nothing, and was ignored |
+| `meteredCatalogFallback` | unknown locally, served metered off the live catalogue |
+| `defaultSubstitution` | unservable, swapped for `SUBLET_DEFAULT_MODEL` |
+
+`pin` says which channel won — `modelPrefix`, `providerHeader`, `providerBody`,
+or `none` — which is the one thing you cannot infer from the response. `metered`
+is true whenever the answer is billed; `metered_fallback` is true only when it
+was billed *because nothing else could serve it*.
+
+Failures log too, with a `failure` enum rather than the message text:
+`unknownPrefixedModel`, `prefixProviderUnavailable`, `unknownModelNoFallback`,
+`providerOrderExhausted`.
+
+When the request carries no `model` at all, `requested_model` reads `<omitted>`
+and `route_input` shows what the default filled in — otherwise the line would
+claim the client asked for something it never named.
+
+**Logs contain caller-supplied text.** Model ids are attacker-controlled, so
+every key and value is redacted, then escaped to a single physical line, then
+length-capped — in that order, because clipping first can cut a token below the
+length its pattern needs and leave a still-secret prefix behind. Newlines,
+U+2028/U+2029, ANSI escapes and bidi overrides are all escaped rather than
+stripped. Redaction covers this proxy's own credential shapes plus common
+third-party token formats and `key=value` secrets, but it is defence in depth,
+not a guarantee: an opaque secret matching no known shape will survive. This
+applies at the default `info` level too, where 4xx failures log the upstream
+error message.
+
 ## Development
 
 ```bash
-bun run check     # typecheck + 163 tests, no network
+bun run check     # typecheck + 194 tests, no network
 bun run matrix    # live: every model × route × capability
 bun run probe     # capability probe (spends a little quota)
 bun run doctor --renew   # also redeems each refresh token — see below

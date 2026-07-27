@@ -260,6 +260,7 @@ async function handleChatCompletions(
       meteredAvailable: availableBackends().has("openrouter"),
       defaultModel: config.defaultModel,
       headerProvider: Array.isArray(headerProvider) ? headerProvider[0] : headerProvider,
+      log,
     });
 
   const backend = requireBackend(request.model.backend);
@@ -387,6 +388,7 @@ async function handleAnthropicMessages(
       meteredAvailable: availableBackends().has("openrouter"),
       defaultModel: config.defaultModel,
       headerProvider: Array.isArray(headerProvider) ? headerProvider[0] : headerProvider,
+      log,
     });
 
   const backend = requireBackend(request.model.backend);
