@@ -14,7 +14,7 @@
  *           (both extracted from the installed CLI binaries)
  */
 
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { BackendId } from "../backends/types.ts";
@@ -65,16 +65,56 @@ export function readStored(backend: BackendId): StoredCredential | null {
   return readStore()[backend] ?? null;
 }
 
+/**
+ * Read-modify-write the store under an exclusive lock.
+ *
+ * The rename is atomic, but the read → modify → write around it is not, and
+ * `sublet serve` and `sublet doctor` are separate processes sharing this file.
+ * Both read, both modify their own copy, and the later writer silently discards
+ * the other's update. When the discarded update is a rotated refresh token, the
+ * next refresh presents one the provider has already invalidated — which is
+ * exactly the "revoked token keeps coming back" behaviour that made today's
+ * credential failures so hard to read.
+ *
+ * `wx` is the lock: it fails if the file exists, so only one process holds it.
+ * A stale lock from a killed process is broken after a second rather than
+ * wedging the proxy forever, and failing to lock at all still performs the write
+ * — losing a race is better than losing the credential.
+ */
+function withStoreLock(mutate: (store: Store) => void): void {
+  const lockPath = `${STORE_PATH}.lock`;
+  const deadline = Date.now() + 1000;
+  let held = false;
+
+  while (Date.now() < deadline) {
+    try {
+      mkdirSync(STORE_DIR, { recursive: true, mode: 0o700 });
+      closeSync(openSync(lockPath, "wx", 0o600));
+      held = true;
+      break;
+    } catch {
+      // Break a lock left behind by a process that died mid-write.
+      try {
+        if (Date.now() - statSync(lockPath).mtimeMs > 5000) rmSync(lockPath, { force: true });
+      } catch { /* gone already */ }
+    }
+  }
+
+  try {
+    const store = readStore();
+    mutate(store);
+    writeStore(store);
+  } finally {
+    if (held) { try { rmSync(lockPath, { force: true }); } catch { /* best effort */ } }
+  }
+}
+
 export function writeStored(backend: BackendId, credential: StoredCredential): void {
-  const store = readStore();
-  store[backend] = credential;
-  writeStore(store);
+  withStoreLock((store) => { store[backend] = credential; });
 }
 
 export function clearStored(backend: BackendId): void {
-  const store = readStore();
-  delete store[backend];
-  writeStore(store);
+  withStoreLock((store) => { delete store[backend]; });
 }
 
 // -------------------------------------------------------------- refreshers

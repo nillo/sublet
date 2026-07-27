@@ -162,7 +162,14 @@ function grokCredential(): Credential {
       if (typeof entry?.key !== "string") continue;
       const expiresAt = entry.expires_at ? Date.parse(entry.expires_at) : null;
       const usable = Number.isFinite(expiresAt) ? expiresAt : null;
-      if (!best || (usable != null && best.expiresAt != null && usable > best.expiresAt)) {
+      // Pick the furthest-out expiry, treating an unparseable one as the
+      // earliest rather than as unbeatable. The previous condition required
+      // *both* expiries to be present, so the first entry with no usable expiry
+      // became `best` and no later entry could ever replace it — leaving the
+      // selection dependent on object key order after a re-login adds a second.
+      const better = best == null ||
+        (usable != null && (best.expiresAt == null || usable > best.expiresAt));
+      if (better) {
         best = {
           token: entry.key, expiresAt: usable, key: entryKey,
           ...(entry.refresh_token ? { refreshToken: entry.refresh_token } : {}),
@@ -261,6 +268,9 @@ const LOADERS: Record<BackendId, () => Credential> = {
  */
 const cache = new Map<BackendId, Credential | CredentialError>();
 
+/** How long a credential failure is remembered before the files are re-read. */
+const FAILURE_CACHE_MS = 5_000;
+
 export function getCredential(backend: BackendId): Credential {
   const cached = cache.get(backend);
   if (cached instanceof CredentialError) throw cached;
@@ -309,7 +319,15 @@ export function getCredential(backend: BackendId): Credential {
     const failure = error instanceof CredentialError
       ? error
       : new CredentialError(backend, String(error), "check the credential file permissions");
+    // A failure is remembered only briefly. Caching it for the process lifetime
+    // meant that logging in to a CLI had no effect until the proxy was
+    // restarted — the very situation where a user has most reason to expect it
+    // to start working, and no way to tell why it did not. A few seconds is
+    // enough to stop a missing credential re-reading the disk on every request.
     cache.set(backend, failure);
+    setTimeout(() => {
+      if (cache.get(backend) === failure) cache.delete(backend);
+    }, FAILURE_CACHE_MS).unref?.();
     throw failure;
   }
 }

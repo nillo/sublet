@@ -147,3 +147,28 @@ describe("credential precedence between the CLI file and the proxy store", () =>
     expect(credential.token).toBe("stored-access-token");
   });
 });
+
+describe("choosing between multiple grok entries", () => {
+  // `~/.grok/auth.json` is keyed by "<issuer>::<client-id>" and a re-login can
+  // leave more than one entry. The old condition required both expiries to be
+  // present, so the first entry without a usable one became `best` and nothing
+  // could replace it — making the choice depend on key order.
+  test("the furthest-out expiry wins even when an earlier entry has none", async () => {
+    sandbox = mkdtempSync(join(tmpdir(), "sublet-grok-multi-"));
+    mkdirSync(join(sandbox, ".grok"), { recursive: true });
+    const now = Date.now();
+    writeFileSync(
+      join(sandbox, ".grok", "auth.json"),
+      JSON.stringify({
+        "https://auth.x.ai::stale": { key: "stale-token", refresh_token: "r1" },
+        "https://auth.x.ai::fresh": {
+          key: "fresh-token",
+          refresh_token: "r2",
+          expires_at: new Date(now + 6 * 3_600_000).toISOString(),
+        },
+      }),
+    );
+    const credential = await resolveGrokCredential(sandbox);
+    expect(credential.token).toBe("fresh-token");
+  });
+});

@@ -475,3 +475,31 @@ blocks being serialised before text on the Anthropic wire. They are not: text
 parts are pushed first and tool calls after, which is the correct order. That
 makes five review findings checked and refuted, against nineteen confirmed —
 worth stating, because the confident ones are not reliably the true ones.
+
+### Three that made the credential failures unreadable
+
+Written up together because they compounded: each one made the others harder to
+diagnose, and between them they account for most of a day spent chasing a
+credential that kept coming back from the dead.
+
+**The store was read-modify-written without a lock.** The rename is atomic; the
+read → modify → write around it is not, and `serve` and `doctor` are separate
+processes sharing the file. Both read, both modify their own copy, and the later
+writer silently discards the other's update. When the discarded update is a
+rotated refresh token, the next refresh presents one the provider has already
+invalidated — which is exactly what "the revoked token keeps reappearing" looked
+like from outside. An exclusive `wx` lockfile now wraps the sequence, with a
+stale lock broken after five seconds so a killed process cannot wedge the proxy.
+
+**A credential failure was cached for the process lifetime.** So logging in to a
+CLI had no effect until the proxy restarted — in the one situation where a user
+has most reason to expect it to start working, and no signal explaining why it
+did not. Failures now expire after a few seconds, which is still enough to keep
+a missing credential from re-reading the disk on every request.
+
+**Choosing between multiple grok entries depended on key order.**
+`~/.grok/auth.json` is keyed by issuer and client id, and a re-login can leave
+more than one. The selection required *both* expiries to be present to prefer a
+later one, so the first entry with no usable expiry became the winner and nothing
+could replace it. An unparseable expiry now sorts as the earliest rather than as
+unbeatable.
