@@ -199,6 +199,11 @@ export class CodexBackend implements Backend {
       incomplete: false,
     };
     const toolOrder: string[] = [];
+    // Argument deltas carry the `output_index` of the call they belong to, and
+    // parallel calls interleave them. Routing by "most recently added call"
+    // instead — which this did — puts one call's tail into another's arguments
+    // and ships both with corrupt JSON.
+    const callByOutputIndex = new Map<number, string>();
 
     for await (const raw of sseEvents(response.body)) {
       if (raw === "[DONE]") break;
@@ -224,6 +229,7 @@ export class CodexBackend implements Backend {
             const id = event.item.call_id ?? event.item.id ?? `call_${toolOrder.length}`;
             state.toolCalls.set(id, { id, name: event.item.name ?? "", args: "" });
             toolOrder.push(id);
+            if (event.output_index !== undefined) callByOutputIndex.set(event.output_index, id);
             yield {
               delta: { type: "tool_call", index: toolOrder.length - 1, id, name: event.item.name ?? "" },
             };
@@ -231,12 +237,23 @@ export class CodexBackend implements Backend {
           break;
 
         case "response.function_call_arguments.delta": {
-          const id = toolOrder[toolOrder.length - 1];
+          // Fall back to the newest call only where the provider omits the
+          // index — with a single call in flight that is the same thing.
+          const id = event.output_index !== undefined
+            ? callByOutputIndex.get(event.output_index)
+            : toolOrder[toolOrder.length - 1];
           if (id && event.delta) {
             const call = state.toolCalls.get(id);
             if (call) call.args += event.delta;
+            // Clients index tool calls by position, so a delta must carry the
+            // position of its own call rather than of the newest one.
+            const index = toolOrder.indexOf(id);
             yield {
-              delta: { type: "tool_call", index: toolOrder.length - 1, argumentsDelta: event.delta },
+              delta: {
+                type: "tool_call",
+                index: index >= 0 ? index : toolOrder.length - 1,
+                argumentsDelta: event.delta,
+              },
             };
           }
           break;
