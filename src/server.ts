@@ -524,7 +524,17 @@ export function createProxyServer(config: ProxyConfig): Server {
 
         throw notFound(`not found: ${method} ${url.pathname}`);
       } catch (error) {
-        sendError(res, toProxyError(error), log, isAnthropicClient(req));
+        // Last line of defence. `sendError` touches the socket, and a socket the
+        // client already dropped can throw from `writeHead` or `end` — nothing
+        // above catches that, the promise rejects unhandled, and Node takes the
+        // whole proxy down over one abandoned request. A server holding live
+        // credentials must not exit because a client hung up at the wrong moment.
+        try {
+          sendError(res, toProxyError(error), log, isAnthropicClient(req));
+        } catch (fatal) {
+          log.error("could not send error response", { detail: String(fatal).slice(0, 200) });
+          try { res.destroy(); } catch { /* socket already gone */ }
+        }
       }
     })();
   });

@@ -129,8 +129,19 @@ function normalizeMessages(raw: unknown): NormalizedMessage[] {
     if (!Array.isArray(entry.content)) continue;
 
     const blocks = entry.content as AnthropicContentBlock[];
-    const parts: ContentPart[] = [];
+    let parts: ContentPart[] = [];
     const toolCalls: ToolCall[] = [];
+
+    // A turn may mix tool results with text, and the order carries meaning:
+    // `[tool_result, "now do X"]` is an instruction that follows the result.
+    // Tool results become their own message in our internal shape, so anything
+    // accumulated before one has to be flushed ahead of it — otherwise the text
+    // is emitted after the loop and lands before results it was written after.
+    const flushParts = (): void => {
+      if (parts.length === 0) return;
+      out.push({ role, content: parts });
+      parts = [];
+    };
 
     for (const block of blocks) {
       if (!block || typeof block !== "object") continue;
@@ -150,6 +161,7 @@ function normalizeMessages(raw: unknown): NormalizedMessage[] {
         // A tool_result rides inside a user turn in this dialect, but our
         // internal shape gives it its own role — so it becomes a separate
         // message rather than a part of this one.
+        flushParts();
         out.push({
           role: "tool",
           content: [{ type: "text", text: toolResultText(block.content) }],

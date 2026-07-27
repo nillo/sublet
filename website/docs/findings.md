@@ -452,3 +452,26 @@ Publishing is where a build's assumptions get tested by someone other than the
 author, and both defects found this way — this one and the earlier `types`
 pointing at `dist/index.d.ts` while tsc wrote `dist/src/index.d.ts` — were
 invisible from inside the repo.
+
+### Two last ones, and one the review got backwards
+
+**An abandoned request could take the process down.** Every request runs inside a
+`void (async () => …)()`, and its `catch` calls `sendError` — which touches the
+socket. A socket the client already dropped can throw from `writeHead` or `end`,
+and nothing above catches that: the promise rejects unhandled and Node exits. A
+proxy holding live credentials should not die because someone hung up at the
+wrong moment, so that last call now has a guard of its own.
+
+**Mixed content in one turn was reordered.** In this dialect a tool result rides
+inside a `user` turn, and a turn may mix results with text. The internal shape
+gives a tool result its own message, and text parts were emitted after the loop
+that pushed those messages — so `[tool_result, "now compare with Berlin"]` came
+out as the instruction *before* the result it was written after. Anything
+accumulated is now flushed ahead of each result, preserving an order that
+carries meaning.
+
+**And one that did not reproduce.** The review reported assistant `tool_use`
+blocks being serialised before text on the Anthropic wire. They are not: text
+parts are pushed first and tool calls after, which is the correct order. That
+makes five review findings checked and refuted, against nineteen confirmed —
+worth stating, because the confident ones are not reliably the true ones.

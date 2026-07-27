@@ -292,3 +292,57 @@ describe("streaming usage accounting", () => {
     expect(delta.usage.cache_creation_input_tokens).toBe(100);
   });
 });
+
+describe("mixed content in one user turn", () => {
+  // A tool result becomes its own message in the internal shape, so anything
+  // accumulated before it must be flushed ahead of it. Emitting parts after the
+  // loop put text before results it was written after, inverting an order that
+  // carries meaning: `[tool_result, "now do X"]` is an instruction that follows
+  // the result, not one that precedes it.
+  test("a tool_result followed by text keeps that order", () => {
+    const { request } = normalizeAnthropicRequest({
+      model: "anthropic/claude-haiku-4.5",
+      max_tokens: 128,
+      messages: [
+        { role: "user", content: "Weather in Utrecht?" },
+        { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "w", input: {} }] },
+        {
+          role: "user",
+          content: [
+            { type: "tool_result", tool_use_id: "t1", content: "14C" },
+            { type: "text", text: "Now compare that with Berlin." },
+          ],
+        },
+      ],
+    } as never, { requestId: "r", signal: new AbortController().signal } as never);
+
+    const tail = request.messages.slice(-2);
+    expect(tail[0]?.role).toBe("tool");
+    expect(tail[0]?.content[0]).toMatchObject({ type: "text", text: "14C" });
+    expect(tail[1]?.role).toBe("user");
+    expect(tail[1]?.content[0]).toMatchObject({ type: "text", text: "Now compare that with Berlin." });
+  });
+
+  test("text before a tool_result also keeps its place", () => {
+    const { request } = normalizeAnthropicRequest({
+      model: "anthropic/claude-haiku-4.5",
+      max_tokens: 128,
+      messages: [
+        { role: "user", content: "Go" },
+        { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "w", input: {} }] },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "Here is what I found:" },
+            { type: "tool_result", tool_use_id: "t1", content: "14C" },
+          ],
+        },
+      ],
+    } as never, { requestId: "r", signal: new AbortController().signal } as never);
+
+    const tail = request.messages.slice(-2);
+    expect(tail[0]?.role).toBe("user");
+    expect(tail[0]?.content[0]).toMatchObject({ text: "Here is what I found:" });
+    expect(tail[1]?.role).toBe("tool");
+  });
+});
