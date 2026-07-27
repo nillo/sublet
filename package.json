@@ -1,6 +1,6 @@
 {
   "name": "@proofofwork-agency/sublet",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Sublet your AI coding-plan subscriptions to your own apps. One local endpoint speaking OpenAI, OpenRouter and Anthropic, backed by Claude Max, ChatGPT/Codex, z.ai and Grok.",
   "keywords": [
     "llm",

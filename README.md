@@ -177,6 +177,9 @@ evidence in [the findings doc](https://proofofwork-agency.github.io/sublet/docs/
   to forced non-strict tool use, which has no such limit.
 - **Quota exhaustion is 402, not 429**, and cooldowns survive restarts —
   including on the streaming path, which is where agent clients actually live.
+- **A re-login is noticed without a restart.** A stored credential can be
+  unexpired and still belong to a token family the provider revoked; only the
+  upstream knows, and says so with one 401. Expect that 401, then recovery.
 - **Cost is reported even though it's free** — `usage.cost` is what the call would
   have cost metered, so client-side spend caps keep working.
 
