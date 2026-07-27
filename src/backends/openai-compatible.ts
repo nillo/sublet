@@ -198,6 +198,9 @@ export class OpenAICompatibleBackend implements Backend {
 
     try {
       return await fetch(`${this.config.baseUrl}/chat/completions`, {
+        // This endpoint never legitimately redirects; following one could
+        // only carry a live credential somewhere unintended.
+        redirect: "error",
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -328,6 +331,18 @@ export class OpenAICompatibleBackend implements Backend {
     let finishReason: FinishReason = "stop";
     let upstreamModel = request.model.upstreamId;
 
+    // Rung 2 rides on a forced `emit_structured_response` call, so on this path
+    // the tool is ours and the caller has never heard of it. `complete()` unwraps
+    // it back into text; without the same treatment here a streaming client that
+    // asked for JSON receives empty content plus a call to a tool it never
+    // declared. Measured against z.ai: 1 tool-call delta, `text: ''`.
+    //
+    // The arguments arrive in fragments, so they are accumulated and emitted once
+    // at the end rather than forwarded — a partial JSON delta is not JSON.
+    const unwrapStructured = this.structuredPlan(request) === "tool" &&
+      request.responseFormat?.type === "json_schema";
+    let structuredArgs = "";
+
     for await (const event of sseEvents(response.body)) {
       if (event === "[DONE]") break;
       let parsed: {
@@ -347,6 +362,13 @@ export class OpenAICompatibleBackend implements Backend {
       if (!choice) continue;
       if (choice.delta?.content) yield { type: "text", text: choice.delta.content };
       for (const call of choice.delta?.tool_calls ?? []) {
+        // Fragments after the first carry no name, so once this stream is known
+        // to be a structured one every argument delta belongs to our tool. A
+        // genuine caller-declared tool is never forced alongside it.
+        if (unwrapStructured) {
+          structuredArgs += call.function?.arguments ?? "";
+          continue;
+        }
         yield {
           type: "tool_call",
           index: call.index ?? 0,
@@ -357,6 +379,13 @@ export class OpenAICompatibleBackend implements Backend {
       }
       if (choice.finish_reason) finishReason = mapFinishReason(choice.finish_reason);
     }
+    if (unwrapStructured && structuredArgs) {
+      yield { type: "text", text: structuredArgs };
+      // The turn produced the payload that was asked for, so it is a normal
+      // completion — reporting `tool_calls` would describe a call the caller
+      // cannot act on and never made.
+      finishReason = "stop";
+    }
     yield { type: "finish", finishReason, usage, upstreamModel };
   }
 
@@ -364,6 +393,9 @@ export class OpenAICompatibleBackend implements Backend {
     try {
       const { token, headers } = await this.config.auth();
       const response = await fetch(`${this.config.baseUrl}/chat/completions`, {
+        // This endpoint never legitimately redirects; following one could
+        // only carry a live credential somewhere unintended.
+        redirect: "error",
         method: "POST",
         headers: {
           "content-type": "application/json",
