@@ -35,7 +35,15 @@ import { createLogger, type Logger } from "./runtime/log.ts";
 import { Limiter } from "./runtime/limiter.ts";
 import { allCooldowns, assertNotCoolingDown, clearCooldown, noteFailure } from "./runtime/cooldown.ts";
 import type { OpenAIChatRequest } from "./openai/types.ts";
-import { emptyUsage, type FinishReason, type TokenUsage } from "./backends/types.ts";
+import {
+  emptyUsage,
+  type Backend,
+  type CompletionDelta,
+  type CompletionRequest,
+  type CompletionResult,
+  type FinishReason,
+  type TokenUsage,
+} from "./backends/types.ts";
 
 export interface ProxyHandle {
   server: Server;
@@ -172,6 +180,57 @@ function canonicalPath(pathname: string): string {
   return pathname.startsWith("/api/v1/") ? pathname.slice(4) : pathname;
 }
 
+// ------------------------------------------------- shared backend orchestration
+
+/**
+ * Cooldown bookkeeping around a backend call.
+ *
+ * These two functions exist so the bookkeeping is written once. It used to be
+ * inlined per handler, and the streaming branches were simply missing it: a 429
+ * mid-stream was never remembered and a clean stream never cleared an earlier
+ * one, so the persisted cooldowns did nothing for streaming clients — which is
+ * most agent clients. Two handlers × two branches is four places to forget, and
+ * four was two too many.
+ */
+export function completeWithCooldown(
+  limiter: Limiter,
+  backend: Backend,
+  request: CompletionRequest,
+): Promise<CompletionResult> {
+  return limiter.run(() => backend.complete(request)).then(
+    (value) => { clearCooldown(backend.id); return value; },
+    (error: unknown) => { if (error instanceof ProxyError) noteFailure(backend.id, error); throw error; },
+  );
+}
+
+export async function* streamWithCooldown(
+  backend: Backend,
+  request: CompletionRequest,
+): AsyncIterable<CompletionDelta> {
+  try {
+    yield* backend.stream(request);
+  } catch (error) {
+    if (error instanceof ProxyError) noteFailure(backend.id, error);
+    throw error;
+  }
+  // Only a stream that ran to completion counts as the backend being healthy.
+  clearCooldown(backend.id);
+}
+
+/**
+ * Write an SSE frame, waiting for the socket to drain when it is full.
+ *
+ * `res.write` returning false means Node has buffered the chunk in memory
+ * because the client is not reading fast enough. Ignoring that lets a slow
+ * reader grow the buffer without bound while an upstream streams at full speed.
+ */
+export function sseWriter(res: ServerResponse): (chunk: string) => Promise<void> {
+  return (chunk: string) =>
+    res.write(chunk)
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => res.once("drain", resolve));
+}
+
 // ------------------------------------------------------------------ handlers
 
 async function handleChatCompletions(
@@ -228,10 +287,7 @@ async function handleChatCompletions(
   });
 
   if (!request.stream) {
-    const result = await limiter.run(() => backend.complete(request)).then(
-      (value) => { clearCooldown(backend.id); return value; },
-      (error: unknown) => { if (error instanceof ProxyError) noteFailure(backend.id, error); throw error; },
-    );
+    const result = await completeWithCooldown(limiter, backend, request);
     log.info("response", {
       model: request.model.id,
       finish: result.finishReason,
@@ -260,17 +316,18 @@ async function handleChatCompletions(
       connection: "keep-alive",
       "x-accel-buffering": "no",
     });
-    const write = (chunk: unknown): void => void res.write(`data: ${JSON.stringify(chunk)}\n\n`);
-    write(chunkOpen(context));
+    const send = sseWriter(res);
+    const write = (chunk: unknown): Promise<void> => send(`data: ${JSON.stringify(chunk)}\n\n`);
+    await write(chunkOpen(context));
 
-    for await (const delta of backend.stream(request)) {
+    for await (const delta of streamWithCooldown(backend, request)) {
       switch (delta.type) {
         case "text":
           if (wantsJson) buffered += delta.text;
-          else write(chunkText(context, delta.text));
+          else await write(chunkText(context, delta.text));
           break;
         case "tool_call":
-          write(chunkToolCall(context, delta.index, delta.id, delta.name, delta.argumentsDelta));
+          await write(chunkToolCall(context, delta.index, delta.id, delta.name, delta.argumentsDelta));
           break;
         case "finish":
           finishReason = delta.finishReason;
@@ -278,9 +335,9 @@ async function handleChatCompletions(
           break;
       }
     }
-    if (wantsJson && buffered) write(chunkText(context, stripJsonFence(buffered)));
-    write(chunkFinal(context, finishReason, usage, includeUsage));
-    res.write("data: [DONE]\n\n");
+    if (wantsJson && buffered) await write(chunkText(context, stripJsonFence(buffered)));
+    await write(chunkFinal(context, finishReason, usage, includeUsage));
+    await send("data: [DONE]\n\n");
     res.end();
     log.info("stream complete", {
       model: request.model.id, finish: finishReason,
@@ -350,10 +407,7 @@ async function handleAnthropicMessages(
   });
 
   if (!request.stream) {
-    const result = await limiter.run(() => backend.complete(request)).then(
-      (value) => { clearCooldown(backend.id); return value; },
-      (error: unknown) => { if (error instanceof ProxyError) noteFailure(backend.id, error); throw error; },
-    );
+    const result = await completeWithCooldown(limiter, backend, request);
     log.info("response (anthropic)", {
       model: request.model.id, finish: result.finishReason,
       prompt_tokens: result.usage.promptTokens, completion_tokens: result.usage.completionTokens,
@@ -376,15 +430,16 @@ async function handleAnthropicMessages(
     // message_start must precede any content, and carries the input token count
     // — which we only learn from the backend's first usage report, so send an
     // empty one now and correct the output count in message_delta.
-    res.write(assembler.start(emptyUsage()));
+    const send = sseWriter(res);
+    await send(assembler.start(emptyUsage()));
 
-    for await (const delta of backend.stream(request)) {
+    for await (const delta of streamWithCooldown(backend, request)) {
       switch (delta.type) {
         case "text":
-          res.write(assembler.text(delta.text));
+          await send(assembler.text(delta.text));
           break;
         case "tool_call":
-          res.write(assembler.toolCall(delta.index, delta.id, delta.name, delta.argumentsDelta));
+          await send(assembler.toolCall(delta.index, delta.id, delta.name, delta.argumentsDelta));
           break;
         case "finish":
           finishReason = delta.finishReason;
@@ -392,7 +447,7 @@ async function handleAnthropicMessages(
           break;
       }
     }
-    res.write(assembler.finish(finishReason, usage));
+    await send(assembler.finish(finishReason, usage));
     res.end();
     log.info("stream complete (anthropic)", {
       model: request.model.id, finish: finishReason, completion_tokens: usage.completionTokens,
