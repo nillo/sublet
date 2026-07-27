@@ -366,7 +366,11 @@ Nothing local can tell these apart. The stored entry is unexpired, was refreshed
 under a minute ago, and looks better than the alternative. Only the upstream
 knows, and it says so with a 401.
 
-So each backend's failure path invalidates the stored copy on a 401. Not by
+So each backend's failure path invalidates the stored copy on a 401 — *both* of
+them. The health probe does its own fetch and never reaches `fail()`, so the
+first version of this fix healed real traffic and left `doctor` reporting a
+backend broken that the very next request would have repaired by itself. That is
+the same misleading-in-reverse the health check already had once. Not by
 deleting it: a 401 condemns the *access* token and says nothing about the refresh
 token beside it, and deleting the record discards a rotation we may have just
 earned — leaving only the CLI's copy, which, if we had refreshed since, is the

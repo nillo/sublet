@@ -366,6 +366,11 @@ export class CodexBackend implements Backend {
         signal: AbortSignal.timeout(45_000),
       });
       if (!response.ok) {
+        // The health path does its own fetch and never reaches `fail()`, so
+        // without this the self-heal that real traffic gets does not apply here
+        // — and `doctor` reports a backend broken that the next request would
+        // have fixed by itself.
+        if (response.status === 401) invalidateStoredCredential(this.id);
         const text = await response.text().catch(() => "");
         return { ok: false, detail: `HTTP ${response.status} ${text.slice(0, 120).replace(/\s+/g, " ")}` };
       }

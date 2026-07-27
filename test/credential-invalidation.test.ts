@@ -104,7 +104,12 @@ describe("invalidating a rejected stored credential", () => {
       "../src/backends/codex/client.ts",
     ]) {
       const src = await Bun.file(new URL(path, import.meta.url)).text();
-      expect(src).toContain("if (response.status === 401) invalidateStoredCredential(this.id)");
+      // Twice per backend: the request path via `fail()`, and the health path,
+      // which does its own fetch and never reaches `fail()`. Missing the second
+      // made `doctor` report a backend broken that the next real request would
+      // have healed by itself.
+      const calls = src.match(/if \(response\.status === 401\) invalidateStoredCredential\(this\.id\)/g) ?? [];
+      expect(calls.length).toBeGreaterThanOrEqual(2);
     }
   });
 });
