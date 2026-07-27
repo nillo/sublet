@@ -9,7 +9,7 @@
 
 import { loadConfig, type ProxyConfig } from "./config.ts";
 import { runProxy } from "./server.ts";
-import { getCredential, surveyCredentials } from "./auth/store.ts";
+import { getCredential, resetCredentialCache, surveyCredentials } from "./auth/store.ts";
 import { canRefresh, probeRefreshToken } from "./auth/refresh.ts";
 import { allCooldowns } from "./runtime/cooldown.ts";
 import { getBackend } from "./backends/registry.ts";
@@ -88,7 +88,7 @@ async function cmdServe(flags: Map<string, string>): Promise<void> {
   process.on("SIGTERM", shutdown);
 }
 
-async function cmdDoctor(): Promise<void> {
+async function cmdDoctor(renew: boolean): Promise<void> {
   console.log("\nsublet doctor\n");
 
   console.log("credentials");
@@ -103,7 +103,14 @@ async function cmdDoctor(): Promise<void> {
   }
 
   // A valid access token with a dead refresh token is the failure that bites
-  // hours into a long run, so check renewal explicitly rather than inferring it.
+  // hours into a long run. The only conclusive test is to redeem the token —
+  // and both providers invalidate it on redemption, so that test *consumes* the
+  // thing it reports on. Running `doctor` a dozen times in an afternoon walked
+  // Grok's refresh chain to exhaustion exactly that way, which is a health check
+  // causing the illness it looks for.
+  //
+  // So the default reports what can be known without spending anything, and the
+  // conclusive test is opt-in.
   console.log("\ntoken renewal");
   for (const status of statuses.filter((s) => s.ok)) {
     const backend = status.backend as BackendId;
@@ -115,6 +122,10 @@ async function cmdDoctor(): Promise<void> {
     try { seed = getCredential(backend).refresh; } catch { seed = undefined; }
     if (!seed) {
       console.log(`  ${DIM}n/a  ${backend.padEnd(12)} no refresh token stored${RESET}`);
+      continue;
+    }
+    if (!renew) {
+      console.log(`  ${DIM}--   ${backend.padEnd(12)} refresh token present, not redeemed (use --renew to verify)${RESET}`);
       continue;
     }
     const probe = await probeRefreshToken(backend, seed);
@@ -141,6 +152,13 @@ async function cmdDoctor(): Promise<void> {
       console.log(`  ${RED}${cd.kind.padEnd(10)}${RESET} ${cd.backend.padEnd(12)} ${mins} min remaining — ${cd.reason}`);
     }
   }
+
+  // A --renew pass performed real refreshes, and both providers invalidate the
+  // old access token when they rotate. The new tokens went to disk while the
+  // credentials resolved earlier in this run are still in memory, so probing now
+  // would use the token the rotation just killed and report a healthy backend as
+  // a 401. Re-read what the refresh actually produced.
+  if (renew) resetCredentialCache();
 
   console.log("\nlive backend probes");
   const results = await Promise.all(
@@ -219,7 +237,7 @@ const command = positional[0] ?? "serve";
 
 switch (command) {
   case "serve": await cmdServe(flags); break;
-  case "doctor": await cmdDoctor(); break;
+  case "doctor": await cmdDoctor(flags.get("renew") === "true"); break;
   case "models": cmdModels(flags); break;
   case "help": case "--help": case "-h": usage(); break;
   default:

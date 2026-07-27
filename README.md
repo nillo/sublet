@@ -210,9 +210,15 @@ a warning: the process holds live subscription credentials.
 bun run check     # typecheck + 156 tests, no network
 bun run matrix    # live: every model × route × capability
 bun run probe     # capability probe (spends a little quota)
+bun run doctor --renew   # also redeems each refresh token — see below
 ```
 
 Tests are keyless and contact no upstream.
+
+`doctor` does not redeem refresh tokens by default. Both providers invalidate
+one on use, so a check that redeems is a check that spends — run it often
+enough and it exhausts the chain it is reporting on. `--renew` opts into the
+conclusive test.
 
 ### Releasing
 

@@ -384,3 +384,25 @@ on a re-run.
 Before this, the only cure was deleting `~/.config/sublet/credentials.json` by
 hand — after logging in, which is exactly when a user has most reason to believe
 they have already fixed it.
+
+### A health check that consumed the health it reported on
+
+`doctor` verified token renewal the only conclusive way there is: by redeeming
+the refresh token. Both providers here invalidate a refresh token on redemption,
+so the check spent the very thing it was reporting on — and the replacement was
+persisted, so a single run was harmless.
+
+A dozen runs in an afternoon were not. Each one redeemed a token, and anything
+else refreshing in between — a live request, a capability sweep — left `doctor`
+holding a spent one. Grok's chain walked to exhaustion that way, and the symptom
+was a re-login that appeared not to help.
+
+The default now reports what can be known for free: whether a refresh token
+exists, and how long the access token has left. `doctor --renew` performs the
+real redemption for when you want the conclusive answer, and only that path
+re-reads the credential cache afterwards — because a rotation invalidates the
+access token still held in memory, which otherwise makes the very next probe
+report a healthy backend as a 401.
+
+The general shape is worth keeping: a diagnostic that mutates what it measures
+has to be opt-in, however useful the answer.
