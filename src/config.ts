@@ -21,24 +21,31 @@ export interface ProxyConfig {
    */
   meteredFallback: boolean;
   /**
-   * Model used when the client sends none, or asks for one nothing can serve.
-   * Defaults to Haiku: it is the cheapest subscription-backed model, so an
-   * unroutable request degrades to something free rather than failing outright.
+   * Model used when the client sends none. It is also the target for an
+   * explicitly unknown model only when `substituteUnknownModels` is enabled.
    */
   defaultModel: string;
+  /** Opt-in compatibility mode for replacing an explicitly unknown model. */
+  substituteUnknownModels: boolean;
   logLevel: "silent" | "error" | "info" | "debug";
+  /** Optional owner-only JSONL log in addition to stdout/stderr. */
+  logFile: string | null;
+  /** Rotate the JSONL log before it grows beyond this size. */
+  logMaxBytes: number;
+  /** Number of rotated JSONL files to retain, excluding the active file. */
+  logKeepFiles: number;
 }
 
 const DEFAULTS = {
   host: "127.0.0.1",
   port: 8788,
-  // 2 MiB. Large schemas plus a long transcript get big; the openai5.6 gateway's
-  // 1 MiB default was tight enough to reject real requests.
   // 32 MiB. Most models here declare vision, and base64 inflates by ~33%%, so
   // a 2 MiB cap rejected a single ordinary photo with a 413 before the
   // request ever reached a backend. SUBLET_MAX_BODY_BYTES lowers it again.
   maxBodyBytes: 32 * 1024 * 1024,
   maxConcurrency: 4,
+  logMaxBytes: 10 * 1024 * 1024,
+  logKeepFiles: 3,
 } as const;
 
 function envInt(name: string, fallback: number): number {
@@ -50,6 +57,7 @@ function envInt(name: string, fallback: number): number {
 
 export function loadConfig(overrides: Partial<ProxyConfig> = {}): ProxyConfig {
   const pricingEnv = process.env["SUBLET_PRICING"];
+  const logFile = process.env["SUBLET_LOG_FILE"];
   const config: ProxyConfig = {
     host: process.env["SUBLET_HOST"] ?? DEFAULTS.host,
     port: envInt("SUBLET_PORT", DEFAULTS.port),
@@ -60,7 +68,11 @@ export function loadConfig(overrides: Partial<ProxyConfig> = {}): ProxyConfig {
     reasoningBudgetGuard: process.env["SUBLET_REASONING_BUDGET_GUARD"] !== "0",
     meteredFallback: process.env["SUBLET_METERED_FALLBACK"] !== "0",
     defaultModel: process.env["SUBLET_DEFAULT_MODEL"] ?? "anthropic/claude-haiku-4.5",
+    substituteUnknownModels: process.env["SUBLET_MODEL_SUBSTITUTION"] === "1",
     logLevel: (process.env["SUBLET_LOG"] as ProxyConfig["logLevel"]) ?? "info",
+    logFile: logFile && logFile.trim() ? logFile : null,
+    logMaxBytes: envInt("SUBLET_LOG_MAX_BYTES", DEFAULTS.logMaxBytes),
+    logKeepFiles: envInt("SUBLET_LOG_KEEP", DEFAULTS.logKeepFiles),
     ...overrides,
   };
   return config;
@@ -86,8 +98,8 @@ export function assertDefaultModel(config: ProxyConfig): void {
   if (resolveModel(config.defaultModel)) return;
   throw new Error(
     `SUBLET_DEFAULT_MODEL="${config.defaultModel}" is not a known model. ` +
-      `Use one of: ${knownModelIds().join(", ")} — or set it empty to refuse ` +
-      `unknown models with a 400 instead of substituting.`,
+      `Use one of: ${knownModelIds().join(", ")} — or set it empty to require ` +
+      `every request to supply a model.`,
   );
 }
 

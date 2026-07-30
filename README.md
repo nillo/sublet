@@ -9,10 +9,11 @@ subscriptions you already pay for.
 
 [**Documentation**](https://proofofwork-agency.github.io/sublet/) ·
 [Quick start](https://proofofwork-agency.github.io/sublet/docs/quickstart) ·
-[Findings](https://proofofwork-agency.github.io/sublet/docs/findings)
+[Findings](https://proofofwork-agency.github.io/sublet/docs/findings) ·
+[Changelog](https://proofofwork-agency.github.io/sublet/docs/changelog)
 
 [![docs](https://img.shields.io/badge/docs-github.io-1f6feb)](https://proofofwork-agency.github.io/sublet/)
-[![tests](https://img.shields.io/badge/tests-194%20passing-2ea043)](#development)
+[![tests](https://img.shields.io/badge/tests-214%20passing-2ea043)](#development)
 [![runtime deps](https://img.shields.io/badge/runtime%20deps-0-2ea043)](#)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
@@ -36,6 +37,11 @@ your app ──OpenAI ─────┐                    ┌──▶ Claude 
 ```
 
 Bun + TypeScript. **Zero runtime dependencies.**
+
+> **v0.3.0:** localhost CSRF/DNS-rebinding protection, unknown-model 400s by
+> default, cross-process credential refresh locking, authenticated operational
+> health, rotating JSONL logs and a hardened release pipeline. See the
+> [changelog](CHANGELOG.md).
 
 > [!IMPORTANT]
 > **Read [DISCLAIMER.md](DISCLAIMER.md) before using this.**
@@ -129,18 +135,22 @@ than silent prose. Chat, streaming, tool calls and `json_object` all work on it.
 
 ## Anything else
 
-Requests walk a ladder, so a client whose model list predates `sublet` keeps
-working:
+Requests walk a strict ladder:
 
 | # | condition | result |
 |---|---|---|
 | 1 | model is in the catalogue | **your subscription** — free |
 | 2 | unknown, `OPENROUTER_API_KEY` set | **metered via OpenRouter**, real prices |
-| 3 | unknown, no OpenRouter | **default model** (`anthropic/claude-haiku-4.5`) |
-| 4 | default unresolvable | 400 |
+| 3 | unknown, no OpenRouter route | **400** — no model is silently changed |
 
-Substitution is never silent — rung 3 reports what you actually got, because a
-quietly swapped model would corrupt a benchmark invisibly:
+An omitted `model` still uses `SUBLET_DEFAULT_MODEL`. Replacing an explicitly
+unknown model is an opt-in compatibility mode:
+
+```bash
+SUBLET_MODEL_SUBSTITUTION=1 bun run serve
+```
+
+When enabled, substitution remains visible:
 
 ```jsonc
 "model": "anthropic/claude-haiku-4.5",
@@ -189,8 +199,15 @@ evidence in [the findings doc](https://proofofwork-agency.github.io/sublet/docs/
 |---|---|
 | `POST /v1/chat/completions` | + `/api/v1/…` alias. Streaming, tools, `response_format`. |
 | `POST /v1/messages` | Anthropic Messages API incl. SSE. Accepts `x-api-key`. |
-| `GET /v1/models` | Content-negotiated by `anthropic-version`. **Unauthenticated.** |
-| `GET /healthz` | ready backends, in-flight count, active cooldowns |
+| `GET /v1/models` | Content-negotiated. Static catalogue publicly; live credential view locally or with a valid token. |
+| `GET /healthz` | Public liveness only: `{"status":"ok"}` |
+| `GET /v1/health` | Authenticated operational state: backends, concurrency and cooldowns |
+
+Completion POSTs require `Content-Type: application/json`. In tokenless loopback
+mode, `Host` must resolve to the configured localhost listener and browser
+requests carrying `Origin` or `Sec-Fetch-Site` are rejected. This prevents a web
+page from spending local subscription quota through localhost CSRF or DNS
+rebinding.
 
 ## Configuration
 
@@ -200,9 +217,12 @@ evidence in [the findings doc](https://proofofwork-agency.github.io/sublet/docs/
 | `SUBLET_TOKEN` | none — required to bind a public interface |
 | `SUBLET_PRICING` | `list` (or `zero`) |
 | `SUBLET_DEFAULT_MODEL` | `anthropic/claude-haiku-4.5` |
+| `SUBLET_MODEL_SUBSTITUTION` | off (`1` enables unknown-model substitution) |
 | `SUBLET_METERED_FALLBACK` | on (`0` = subscription-only) |
 | `SUBLET_MAX_CONCURRENCY` | `4` |
 | `SUBLET_LOG` | `info` |
+| `SUBLET_LOG_FILE` | none; enables owner-only rotating JSONL |
+| `SUBLET_LOG_MAX_BYTES` / `SUBLET_LOG_KEEP` | `10485760` / `3` |
 
 Binding a non-loopback address without `SUBLET_TOKEN` is a **startup error**, not
 a warning: the process holds live subscription credentials.
@@ -256,16 +276,30 @@ not a guarantee: an opaque secret matching no known shape will survive. This
 applies at the default `info` level too, where 4xx failures log the upstream
 error message.
 
+Set `SUBLET_LOG_FILE=~/.config/sublet/proxy.jsonl` for durable, owner-only JSONL
+records. Files are mode 0600, rotate before the configured byte ceiling and
+retain three generations by default. `sublet doctor` then reports last-24-hour
+counts by status, error code, route failure and cooldown backend without
+printing messages, model names or request ids.
+
 ## Development
 
 ```bash
-bun run check     # typecheck + 194 tests, no network
+bun run check     # typecheck + 214 tests, no network
 bun run matrix    # live: every model × route × capability
+bun run evidence:check    # fixture hashes + route references
+bun run evidence:release  # also requires evidence newer than 30 days
 bun run probe     # capability probe (spends a little quota)
 bun run doctor --renew   # also redeems each refresh token — see below
 ```
 
 Tests are keyless and contact no upstream.
+
+The 2026-07-31 live matrix exercised all 18 configured model/provider routes:
+15 were fully green, with 58 capability checks passing. The remaining three
+were the direct Claude Max routes, all blocked by the account's accepted
+`insufficient_quota` cooldown; the same Claude models passed every declared
+capability through OpenRouter. See the [full verification note](CHANGELOG.md).
 
 `doctor` does not redeem refresh tokens by default. Both providers invalidate
 one on use, so a check that redeems is a check that spends — run it often
@@ -274,31 +308,14 @@ conclusive test.
 
 ### Releasing
 
-Publishing goes to the org's private registry, so it needs `write:packages`
-rather than `read:packages`. `publishConfig` in `package.json` already points at
-GitHub Packages, so no registry flag is needed.
+Tagging `v*` runs the full self-hosted provider matrix, keyless checks, evidence
+freshness, one package build, an empty-consumer install, CycloneDX SBOM,
+checksums and provenance before publishing that exact tarball. The weekly
+self-hosted canary tests up to three models per provider; manual canaries can run
+the full matrix. Provider credentials remain on the self-hosted runner.
 
-```bash
-bun run check                      # never publish a red tree
-npm version patch                  # or minor / major
-bun run build
-npm pack --dry-run                 # confirm: dist + LICENSE/NOTICE/DISCLAIMER, nothing else
-npm publish
-git push --follow-tags
-```
-
-A third: install the tarball into an empty project and typecheck an import
-against it. Source here uses `.ts` specifiers, `tsc` copies them into the
-declarations, and the `.ts` files are not shipped — so 0.1.0 went out with types
-that resolved to nothing. `build:types` now rewrites them, and only a real
-consumer proves it.
-
-Two more worth checking rather than assuming. `npm pack --dry-run` should
-list around 31 files — everything under `dist` plus the licence set. If
-`dist/test` or `dist/scripts` appear, the declaration build has picked up the
-root `tsconfig.json` instead of `tsconfig.build.json`, which also leaves
-`dist/index.d.ts` missing so consumers silently get no types. And a version can
-never be republished: `npm version` first, then publish.
+`bun run release:check` performs the local, non-publishing half of the gate.
+Publishing goes to the org's private registry and needs `write:packages`.
 
 The build targets Bun (`--target bun`) and the CLI shebang is `#!/usr/bin/env
 bun`, so the package requires Bun at runtime — `engines.bun` says so.

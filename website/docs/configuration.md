@@ -16,10 +16,14 @@ Environment variables, with CLI flags layered over them.
 | `SUBLET_PRICING` | `--pricing` | `list` (or `zero`) |
 | `SUBLET_MAX_CONCURRENCY` | `--concurrency` | `4` |
 | `SUBLET_LOG` | `--log` | `info` |
+| `SUBLET_LOG_FILE` | `--log-file` | none |
+| `SUBLET_LOG_MAX_BYTES` | `--log-max-bytes` | `10485760` |
+| `SUBLET_LOG_KEEP` | `--log-keep` | `3` |
 | `SUBLET_DEFAULT_MODEL` | — | `anthropic/claude-haiku-4.5` |
+| `SUBLET_MODEL_SUBSTITUTION` | `--substitute-unknown` | off (`1` enables) |
 | `SUBLET_METERED_FALLBACK` | — | on (`0` disables) |
 | `SUBLET_REASONING_BUDGET_GUARD` | — | on (`0` disables) |
-| `SUBLET_MAX_BODY_BYTES` | — | 2 MiB |
+| `SUBLET_MAX_BODY_BYTES` | — | 32 MiB |
 
 ## Seeing which route a request took
 
@@ -71,13 +75,10 @@ Two variables matter whenever a run's *results* are going to be published:
 SUBLET_DEFAULT_MODEL= SUBLET_METERED_FALLBACK=0 bun run serve
 ```
 
-By default an unknown model id is served on the default model, with
-`substituted_for` set in the response. That is the right behaviour for an app
-whose model list predates this proxy, and the wrong behaviour for a benchmark:
-most clients send `model` and never read it back, so the substitution is
-invisible and a rating gets published for a model that never ran. An empty
-`SUBLET_DEFAULT_MODEL` turns that case into a 400, and `SUBLET_METERED_FALLBACK=0`
-removes any fall-through to billed OpenRouter.
+An explicitly unknown model returns 400 by default. An omitted `model` still
+uses `SUBLET_DEFAULT_MODEL`. `SUBLET_MODEL_SUBSTITUTION=1` opts into replacing
+an unknown model and reports `substituted_for`; benchmarks should leave this
+off. `SUBLET_METERED_FALLBACK=0` also removes fall-through to billed OpenRouter.
 
 Every response carries `sublet.backend`, `sublet.upstream_model` and
 `sublet.provider_pinned`, so a harness can record per call which route actually
@@ -100,8 +101,10 @@ bind would let anyone on the network spend your plan.
 ```
 
 Clients then authenticate with either `Authorization: Bearer <token>` (OpenAI
-style) or `x-api-key: <token>` (Anthropic style). `/v1/models` and `/healthz`
-stay open regardless.
+style) or `x-api-key: <token>` (Anthropic style). `/healthz` stays open but only
+reports liveness. `/v1/models` stays reachable for model pickers; without a
+valid token it returns a static catalogue that does not disclose installed
+credentials. `/v1/health` and the live catalogue view require authentication.
 
 Terminate TLS with Caddy, nginx or Tailscale — `sublet` does not do TLS itself.
 
@@ -113,10 +116,19 @@ Both mode 0600, atomic temp-file + rename.
 |---|---|
 | `~/.config/sublet/credentials.json` | refreshed access/refresh tokens |
 | `~/.config/sublet/cooldown.json` | persisted rate-limit and quota cooldowns |
+| configured `SUBLET_LOG_FILE` | optional rotating, redacted JSONL events |
 
 It **never** writes to a CLI's own credential file. `~/.claude/.credentials.json`
 also holds unrelated MCP OAuth entries, and refresh-token rotation racing the
 real CLI is how you get logged out of your own tooling.
+
+Refresh is serialized across processes for the complete exchange:
+lock → re-read store → redeem token → persist rotation → unlock. `serve` and
+`doctor --renew` therefore cannot spend the same rotating token concurrently.
+
+JSONL files are mode 0600 and newly created parent directories are mode 0700.
+`doctor` summarizes the last 24 hours by status, error code, route failure and
+cooldown backend without echoing messages, model ids or request ids.
 
 ## The reasoning budget guard
 

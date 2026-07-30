@@ -12,6 +12,7 @@ import { runProxy } from "./server.ts";
 import { getCredential, resetCredentialCache, surveyCredentials } from "./auth/store.ts";
 import { canRefresh, probeRefreshToken } from "./auth/refresh.ts";
 import { allCooldowns } from "./runtime/cooldown.ts";
+import { summarizeLogFile } from "./runtime/log.ts";
 import { getBackend } from "./backends/registry.ts";
 import { MODELS, providersFor } from "./catalog/models.ts";
 import { perTokenString } from "./catalog/pricing.ts";
@@ -52,6 +53,9 @@ function configFromFlags(flags: Map<string, string>): Partial<ProxyConfig> {
   const pricing = flags.get("pricing");
   const concurrency = flags.get("concurrency");
   const log = flags.get("log");
+  const logFile = flags.get("log-file");
+  const logMaxBytes = flags.get("log-max-bytes");
+  const logKeep = flags.get("log-keep");
   // A typo in a numeric flag used to reach the server as NaN, which then binds
   // nothing and reports nothing. Reject it where the user can still see why.
   const int = (name: string, raw: string, min: number, max: number): number => {
@@ -69,6 +73,10 @@ function configFromFlags(flags: Map<string, string>): Partial<ProxyConfig> {
   if (pricing === "zero" || pricing === "list") overrides.pricingMode = pricing;
   if (concurrency) overrides.maxConcurrency = int("concurrency", concurrency, 1, 1024);
   if (log) overrides.logLevel = log as ProxyConfig["logLevel"];
+  if (logFile) overrides.logFile = logFile;
+  if (logMaxBytes) overrides.logMaxBytes = int("log-max-bytes", logMaxBytes, 1024, 2_147_483_647);
+  if (logKeep) overrides.logKeepFiles = int("log-keep", logKeep, 1, 100);
+  if (flags.get("substitute-unknown") === "true") overrides.substituteUnknownModels = true;
   return overrides;
 }
 
@@ -99,7 +107,8 @@ async function cmdServe(flags: Map<string, string>): Promise<void> {
   process.on("SIGTERM", shutdown);
 }
 
-async function cmdDoctor(renew: boolean): Promise<void> {
+async function cmdDoctor(renew: boolean, flags: Map<string, string>): Promise<void> {
+  const config = loadConfig(configFromFlags(flags));
   console.log("\nsublet doctor\n");
 
   console.log("credentials");
@@ -162,6 +171,19 @@ async function cmdDoctor(renew: boolean): Promise<void> {
       const mins = Math.ceil((cd.until - Date.now()) / 60000);
       console.log(`  ${RED}${cd.kind.padEnd(10)}${RESET} ${cd.backend.padEnd(12)} ${mins} min remaining — ${cd.reason}`);
     }
+  }
+
+  if (config.logFile) {
+    const summary = summarizeLogFile(config.logFile);
+    console.log("\nproxy log (last 24h, safe aggregates)");
+    console.log(`  records       ${summary.records}`);
+    const renderCounts = (counts: Record<string, number>): string =>
+      Object.entries(counts).map(([key, count]) => `${key}=${count}`).join(" ") || "none";
+    console.log(`  levels        ${renderCounts(summary.levels)}`);
+    console.log(`  HTTP failures ${renderCounts(summary.statuses)}`);
+    console.log(`  error codes   ${renderCounts(summary.errorCodes)}`);
+    console.log(`  route failures ${renderCounts(summary.routeFailures)}`);
+    console.log(`  cooldowns     ${renderCounts(summary.cooldownBackends)}`);
   }
 
   // A --renew pass performed real refreshes, and both providers invalidate the
@@ -234,12 +256,15 @@ sublet — subscription-backed OpenAI / OpenRouter / Anthropic gateway
 
   sublet serve [--host H] [--port N] [--token T] [--pricing list|zero]
                   [--concurrency N] [--log silent|error|info|debug]
+                  [--log-file PATH] [--log-max-bytes N] [--log-keep N]
+                  [--substitute-unknown]
   sublet doctor              check credentials and probe every backend
   sublet models              print the catalog and per-model capabilities
 
 environment
   SUBLET_HOST SUBLET_PORT SUBLET_TOKEN SUBLET_PRICING
   SUBLET_MAX_CONCURRENCY SUBLET_LOG SUBLET_REASONING_BUDGET_GUARD
+  SUBLET_MODEL_SUBSTITUTION SUBLET_LOG_FILE SUBLET_LOG_MAX_BYTES SUBLET_LOG_KEEP
 `);
 }
 
@@ -248,7 +273,7 @@ const command = positional[0] ?? "serve";
 
 switch (command) {
   case "serve": await cmdServe(flags); break;
-  case "doctor": await cmdDoctor(flags.get("renew") === "true"); break;
+  case "doctor": await cmdDoctor(flags.get("renew") === "true", flags); break;
   case "models": cmdModels(flags); break;
   case "help": case "--help": case "-h": usage(); break;
   default:

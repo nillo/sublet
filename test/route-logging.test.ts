@@ -56,6 +56,7 @@ const meteredEntry = (id: string): ModelEntry => ({
   id,
   backend: "openrouter",
   upstreamId: id,
+  evidence: ["test-evidence"],
   displayName: id,
   description: "seeded",
   contextLength: 128_000,
@@ -291,6 +292,7 @@ describe("route event", () => {
     const event = run({ model: "totally-made-up/model", messages: user }, {
       meteredAvailable: false,
       defaultModel: "anthropic/claude-opus-5",
+      substituteUnknownModels: true,
     });
     expect(event["decision"]).toBe("defaultSubstitution");
     expect(event["substituted_for"]).toBe("totally-made-up/model");

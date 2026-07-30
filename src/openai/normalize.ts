@@ -64,10 +64,11 @@ export interface NormalizeOptions {
   /** Whether the OpenRouter backend has a usable credential. */
   meteredAvailable?: boolean;
   /**
-   * Model used when the client sends none, or names one nothing can serve.
-   * Empty/undefined disables the substitution and makes those cases a 400.
+   * Model used when the client sends none and as the opt-in substitution target.
    */
   defaultModel?: string;
+  /** Replace an explicitly unknown model with `defaultModel`. Off by default. */
+  substituteUnknownModels?: boolean;
   /** Provider pinned by the `x-sublet-provider` header, if any. */
   headerProvider?: string | undefined;
   /** Emits the `route` decision event. Omit to resolve without logging. */
@@ -313,7 +314,7 @@ export function normalizeChatRequest(
       preference,
       allowMeteredFallback: options.meteredFallback !== false,
       meteredAvailable: options.meteredAvailable !== false,
-      defaultModel: options.defaultModel,
+      defaultModel: options.substituteUnknownModels ? options.defaultModel : undefined,
       dialect: "openai",
       requestId: options.requestId,
     });

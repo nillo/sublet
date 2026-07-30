@@ -12,6 +12,13 @@ export { loadConfig, assertBindSafety, type ProxyConfig } from "./config.ts";
 
 export { MODELS, resolveModel, knownModelIds, modelsForBackend } from "./catalog/models.ts";
 export type { ModelEntry, ModelCaps, ModelPricing, JsonSchemaSupport } from "./catalog/models.ts";
+export {
+  CAPABILITY_EVIDENCE,
+  ROUTE_EVIDENCE,
+  capabilityEvidence,
+  evidenceVerifiedAt,
+} from "./catalog/evidence.ts";
+export type { CapabilityEvidence } from "./catalog/evidence.ts";
 
 export { computeCost, perTokenString, toOpenRouterModel, modelsResponse } from "./catalog/pricing.ts";
 export type { PricingMode, CostBreakdown } from "./catalog/pricing.ts";

@@ -38,24 +38,22 @@ Aliases are accepted: `opus`, `sonnet`, `haiku`, `glm-5.2`, `glm-4.6`, `grok`, `
 
 ## Models you don't have a subscription for
 
-Requests walk a ladder, so a client whose model list predates `sublet` keeps
-working rather than hitting a wall:
+Requests walk a strict ladder:
 
 | # | condition | result |
 |---|---|---|
 | 1 | model is in the catalogue | **your subscription** — free |
 | 2 | unknown, and `OPENROUTER_API_KEY` is set | **metered via OpenRouter**, real prices |
-| 3 | unknown, no OpenRouter | **default model** (`anthropic/claude-haiku-4.5`) |
-| 4 | default unresolvable | HTTP 400 |
+| 3 | unknown, no OpenRouter route | HTTP 400 |
 
-A missing `model` field also takes the default. Haiku is the default because it
-is the cheapest subscription-backed model, so an unroutable request degrades to
-something free rather than failing.
+A missing `model` field still takes the default. Haiku is the default because it
+is the cheapest subscription-backed model.
 
-### Substitution is never silent
+### Unknown-model substitution is opt-in
 
-Rung 3 reports what you actually got. A quietly swapped model would corrupt a
-benchmark invisibly:
+Set `SUBLET_MODEL_SUBSTITUTION=1` (or `--substitute-unknown`) only for clients
+that require compatibility with an older model list. It reports what you
+actually got:
 
 ```json
 {
@@ -69,7 +67,8 @@ benchmark invisibly:
 
 | env | effect |
 |---|---|
-| `SUBLET_DEFAULT_MODEL` | change the default; empty disables rung 3 |
+| `SUBLET_DEFAULT_MODEL` | change the model used when `model` is omitted |
+| `SUBLET_MODEL_SUBSTITUTION=1` | opt into replacing explicitly unknown models |
 | `SUBLET_METERED_FALLBACK=0` | disable rung 2 — strictly subscription-only |
 
 With an OpenRouter key set, `/v1/models` lists your routes **plus OpenRouter's

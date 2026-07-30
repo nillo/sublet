@@ -63,11 +63,17 @@ export const badRequest = (message: string, code = "invalid_request_error"): Pro
 export const unauthorized = (message: string, code = "invalid_token"): ProxyError =>
   new ProxyError(401, "authentication_error", message, { code });
 
+export const forbidden = (message: string, code = "forbidden"): ProxyError =>
+  new ProxyError(403, "permission_error", message, { code });
+
 export const notFound = (message: string, code = "not_found"): ProxyError =>
   new ProxyError(404, "not_found_error", message, { code });
 
 export const payloadTooLarge = (message: string): ProxyError =>
   new ProxyError(413, "invalid_request_error", message, { code: "payload_too_large" });
+
+export const unsupportedMediaType = (message: string): ProxyError =>
+  new ProxyError(415, "invalid_request_error", message, { code: "unsupported_media_type" });
 
 export const upstream = (message: string, code = "upstream_error", cause?: unknown): ProxyError =>
   new ProxyError(502, "upstream_error", message, { code, ...(cause !== undefined ? { cause } : {}) });

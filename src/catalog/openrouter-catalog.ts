@@ -13,6 +13,7 @@
  */
 
 import type { ModelEntry } from "./models.ts";
+import { ROUTE_EVIDENCE } from "./evidence.ts";
 
 const CATALOG_URL = "https://openrouter.ai/api/v1/models";
 /** Prices move rarely; an hour keeps a long run from re-fetching constantly. */
@@ -52,6 +53,7 @@ function toEntry(raw: RawModel): ModelEntry | null {
     id: raw.id,
     backend: "openrouter",
     upstreamId: raw.id,
+    evidence: ROUTE_EVIDENCE.openrouter,
     displayName: raw.name ?? raw.id,
     description: raw.description?.slice(0, 300) ?? `${raw.id} via OpenRouter (metered).`,
     contextLength: raw.context_length ?? 128_000,

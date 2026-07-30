@@ -6,17 +6,37 @@
  * accepts tools or honours a schema. Each cell is a real request.
  *
  *   bun run scripts/matrix.ts [--base http://127.0.0.1:8788] [--quick]
+ *     [--per-provider 3] [--report artifacts/canary.json]
  */
 
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { MODELS, providersFor } from "../src/catalog/models.ts";
 
 const args = new Map<string, string>();
-for (let i = 0; i < process.argv.length; i += 1) {
+for (let i = 2; i < process.argv.length; i += 1) {
   const arg = process.argv[i];
-  if (arg?.startsWith("--")) args.set(arg.slice(2), process.argv[i + 1] ?? "true");
+  if (!arg?.startsWith("--")) continue;
+  const next = process.argv[i + 1];
+  if (next && !next.startsWith("--")) {
+    args.set(arg.slice(2), next);
+    i += 1;
+  } else {
+    args.set(arg.slice(2), "true");
+  }
 }
 const BASE = args.get("base") ?? "http://127.0.0.1:8788";
 const QUICK = args.has("quick");
+const REPORT = args.get("report");
+const PER_PROVIDER = Number.parseInt(args.get("per-provider") ?? (QUICK ? "3" : "0"), 10);
+const REQUIRED_BACKENDS = (args.get("require-backends") ?? "")
+  .split(",")
+  .map((value) => value.trim())
+  .filter(Boolean);
+const STARTED_AT = new Date().toISOString();
+const AUTH_HEADERS = process.env["SUBLET_TOKEN"]
+  ? { authorization: `Bearer ${process.env["SUBLET_TOKEN"]}` }
+  : {};
 
 const G = "\x1b[32m", R = "\x1b[31m", Y = "\x1b[33m", D = "\x1b[2m", X = "\x1b[0m";
 
@@ -27,7 +47,7 @@ async function call(body: Record<string, unknown>): Promise<{ status: number; js
   try {
     const response = await fetch(`${BASE}/v1/chat/completions`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(180_000),
     });
@@ -60,7 +80,7 @@ async function probeStream(model: string): Promise<Cell> {
   try {
     const response = await fetch(`${BASE}/v1/chat/completions`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({
         model, max_tokens: 128, stream: true,
         messages: [{ role: "user", content: "Say: alpha beta" }],
@@ -148,13 +168,20 @@ async function probeSchema(model: string): Promise<Cell> {
 
 console.log(`\nsublet capability matrix   ${D}${BASE}${X}\n`);
 
-const health = await fetch(`${BASE}/healthz`).then((r) => r.json()).catch(() => null) as
+const health = await fetch(`${BASE}/v1/health`, { headers: AUTH_HEADERS })
+  .then((r) => r.ok ? r.json() : null)
+  .catch(() => null) as
   { backends?: string[] } | null;
-if (!health) {
+if (!health || !Array.isArray(health.backends)) {
   console.error(`${R}no server at ${BASE} — start it with: bun run src/cli.ts serve${X}\n`);
   process.exit(1);
 }
 const ready = new Set(health.backends ?? []);
+const missingRequired = REQUIRED_BACKENDS.filter((backend) => !ready.has(backend));
+if (missingRequired.length > 0) {
+  console.error(`${R}required backend credential(s) missing: ${missingRequired.join(", ")}${X}\n`);
+  process.exit(1);
+}
 console.log(`${D}backends with credentials: ${[...ready].join(", ") || "none"}${X}\n`);
 
 const header = `  ${"model".padEnd(30)}${"route".padEnd(13)}${"chat".padEnd(20)}` +
@@ -163,6 +190,7 @@ console.log(header);
 console.log(`  ${"─".repeat(header.length - 2)}`);
 
 const rows: Array<{ model: string; route: string; cells: Record<string, Cell> }> = [];
+const attemptedPerProvider = new Map<string, number>();
 
 for (const model of MODELS) {
   for (const route of providersFor(model)) {
@@ -175,6 +203,14 @@ for (const model of MODELS) {
       rows.push({ model: model.id, route, cells: { chat: { ok: false, note: "no credential", ms: 0, skipped: true } } });
       continue;
     }
+
+    const providerAttempts = attemptedPerProvider.get(route) ?? 0;
+    if (PER_PROVIDER > 0 && providerAttempts >= PER_PROVIDER) {
+      console.log(`${label}${D}${"— quick cap".padEnd(20)}${X}`);
+      rows.push({ model: model.id, route, cells: { chat: { ok: true, note: "quick cap", ms: 0, skipped: true } } });
+      continue;
+    }
+    attemptedPerProvider.set(route, providerAttempts + 1);
 
     const cells: Record<string, Cell> = {};
     cells["chat"] = await probeChat(slug);
@@ -210,6 +246,22 @@ for (const row of attempted) {
   }
 }
 const skipped = rows.length - attempted.length;
+const finishedAt = new Date().toISOString();
+
+if (REPORT) {
+  mkdirSync(dirname(REPORT), { recursive: true });
+  writeFileSync(REPORT, JSON.stringify({
+    schemaVersion: 1,
+    startedAt: STARTED_AT,
+    finishedAt,
+    base: BASE,
+    mode: QUICK ? "quick" : "full",
+    perProviderCap: PER_PROVIDER || null,
+    readyBackends: [...ready],
+    rows,
+    failures,
+  }, null, 2));
+}
 
 console.log("");
 console.log(`  ${attempted.length} route(s) exercised, ${skipped} skipped for missing credentials`);

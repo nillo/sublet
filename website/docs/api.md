@@ -10,15 +10,29 @@ sidebar_position: 6
 |---|---|
 | `POST /v1/chat/completions` | OpenAI + OpenRouter. Also at `/api/v1/…`. |
 | `POST /v1/messages` | Anthropic Messages, incl. SSE. Accepts `x-api-key`. |
-| `GET /v1/models` | Content-negotiated. **Unauthenticated.** |
-| `GET /healthz` | ready backends, in-flight count, active cooldowns |
+| `GET /v1/models` | Content-negotiated. Public static view; authenticated/local live view. |
+| `GET /healthz` | Public liveness only. |
+| `GET /v1/health` | Authenticated backends, in-flight count, queue and cooldowns. |
 
-## Why `/v1/models` is unauthenticated
+## Why `/v1/models` stays reachable
 
 Clients fetch the catalogue before a key is configured, and at least one real
 consumer sends no `Authorization` header at all. Gating it turns "list the
-models" into a hard startup failure. It exposes only the public catalogue and
-list prices.
+models" into a hard startup failure. On a token-protected bind, a caller without
+the token gets the static public catalogue and list prices; a valid token gets
+the live view of installed credentials and optional metered entries.
+
+Each model's namespaced `sublet` block includes `evidence_ids` and
+`evidence_verified_at`. Release checks verify the referenced fixture hashes and
+refuse capability evidence older than 30 days.
+
+## Browser and media-type boundary
+
+Completion endpoints accept POST only with `Content-Type: application/json`.
+Tokenless loopback also validates `Host` and rejects requests carrying `Origin`
+or `Sec-Fetch-Site`, so an arbitrary website cannot spend local quota through a
+simple cross-origin form POST or DNS rebinding. No route emits permissive CORS
+headers.
 
 ## The `sublet` response extension
 
@@ -63,6 +77,7 @@ They are load-bearing — real clients branch on them.
 | 404 | unknown model, or model not on the requested provider | — |
 | 408 | timed out | treat as a no-op turn |
 | 413 | body over the cap | — |
+| 415 | completion POST is not JSON | fix content type |
 | 429 | short rate limit | back off, honour `Retry-After` |
 | 503 | provider overloaded, or proxy at capacity | retry |
 

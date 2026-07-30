@@ -25,6 +25,7 @@
 
 import type { BackendId, Effort } from "../backends/types.ts";
 import { lookupCatalog } from "./openrouter-catalog.ts";
+import { ROUTE_EVIDENCE } from "./evidence.ts";
 
 /** How faithfully a backend honours a requested JSON Schema. */
 export type JsonSchemaSupport =
@@ -96,6 +97,8 @@ export interface ProviderBinding {
   backend: BackendId;
   /** What this backend calls the model. */
   upstreamId: string;
+  /** Versioned probe records supporting this route's capability claims. */
+  evidence: readonly string[];
   /** Omit to inherit the model's default pricing. */
   pricing?: ModelPricing;
   /** Sparse overrides for capabilities that differ on this route. */
@@ -108,6 +111,8 @@ export interface ModelEntry {
   backend: BackendId;
   /** What we send upstream — often differs from the public slug. */
   upstreamId: string;
+  /** Versioned probe records supporting the default route. */
+  evidence: readonly string[];
   /**
    * Additional routes to the same model. The top-level backend/upstreamId is
    * the default; these are opt-in via `provider:model`, the `provider` body
@@ -135,6 +140,7 @@ export const MODELS: readonly ModelEntry[] = [
     id: "anthropic/claude-opus-5",
     backend: "claude-max",
     upstreamId: "claude-opus-5",
+    evidence: ROUTE_EVIDENCE["claude-max"],
     displayName: "Claude Opus 5",
     description: "Anthropic's Opus-tier model, served from a Claude Max subscription.",
     contextLength: 1_000_000,
@@ -157,6 +163,7 @@ export const MODELS: readonly ModelEntry[] = [
     alternates: [{
       backend: "openrouter",
       upstreamId: "anthropic/claude-opus-5",
+      evidence: ROUTE_EVIDENCE.openrouter,
       pricing: {
         promptPerMTok: 5, completionPerMTok: 25, requestUsd: 0,
         cacheReadMultiplier: 0.1, cacheWriteMultiplier: 1,
@@ -168,6 +175,7 @@ export const MODELS: readonly ModelEntry[] = [
     id: "anthropic/claude-sonnet-5",
     backend: "claude-max",
     upstreamId: "claude-sonnet-5",
+    evidence: ROUTE_EVIDENCE["claude-max"],
     displayName: "Claude Sonnet 5",
     description: "Anthropic's Sonnet-tier model, served from a Claude Max subscription.",
     contextLength: 1_000_000,
@@ -190,6 +198,7 @@ export const MODELS: readonly ModelEntry[] = [
     alternates: [{
       backend: "openrouter",
       upstreamId: "anthropic/claude-sonnet-5",
+      evidence: ROUTE_EVIDENCE.openrouter,
       pricing: {
         promptPerMTok: 2, completionPerMTok: 10, requestUsd: 0,
         cacheReadMultiplier: 0.1, cacheWriteMultiplier: 1,
@@ -201,6 +210,7 @@ export const MODELS: readonly ModelEntry[] = [
     id: "anthropic/claude-haiku-4.5",
     backend: "claude-max",
     upstreamId: "claude-haiku-4-5",
+    evidence: ROUTE_EVIDENCE["claude-max"],
     displayName: "Claude Haiku 4.5",
     description: "Anthropic's fast tier. The only Claude model here that still accepts sampling params.",
     contextLength: 200_000,
@@ -223,6 +233,7 @@ export const MODELS: readonly ModelEntry[] = [
     alternates: [{
       backend: "openrouter",
       upstreamId: "anthropic/claude-haiku-4.5",
+      evidence: ROUTE_EVIDENCE.openrouter,
       pricing: {
         promptPerMTok: 1, completionPerMTok: 5, requestUsd: 0,
         cacheReadMultiplier: 0.1, cacheWriteMultiplier: 1,
@@ -236,6 +247,7 @@ export const MODELS: readonly ModelEntry[] = [
     id: "z-ai/glm-5.2",
     backend: "zai",
     upstreamId: "glm-5.2",
+    evidence: ROUTE_EVIDENCE.zai,
     displayName: "GLM-5.2",
     description: "Zhipu GLM-5.2 via the z.ai coding plan.",
     contextLength: 1_048_576,
@@ -259,6 +271,7 @@ export const MODELS: readonly ModelEntry[] = [
     alternates: [{
       backend: "openrouter",
       upstreamId: "z-ai/glm-5.2",
+      evidence: ROUTE_EVIDENCE.openrouter,
       pricing: {
         promptPerMTok: 0.673, completionPerMTok: 2.116, requestUsd: 0,
         cacheReadMultiplier: 0.1, cacheWriteMultiplier: 1,
@@ -270,6 +283,7 @@ export const MODELS: readonly ModelEntry[] = [
     id: "z-ai/glm-4.6",
     backend: "zai",
     upstreamId: "glm-4.6",
+    evidence: ROUTE_EVIDENCE.zai,
     displayName: "GLM-4.6",
     description: "Zhipu GLM-4.6 via the z.ai coding plan.",
     contextLength: 204_800,
@@ -315,6 +329,7 @@ export const MODELS: readonly ModelEntry[] = [
     alternates: [{
       backend: "openrouter",
       upstreamId: "z-ai/glm-4.6",
+      evidence: ROUTE_EVIDENCE.openrouter,
       pricing: {
         promptPerMTok: 0.5, completionPerMTok: 2, requestUsd: 0,
         cacheReadMultiplier: 0.1, cacheWriteMultiplier: 1,
@@ -328,6 +343,7 @@ export const MODELS: readonly ModelEntry[] = [
     id: "x-ai/grok-4.5",
     backend: "grok",
     upstreamId: "grok-4.5",
+    evidence: ROUTE_EVIDENCE.grok,
     displayName: "Grok 4.5",
     description: "xAI Grok 4.5 via a Grok Build subscription.",
     contextLength: 500_000,
@@ -351,6 +367,7 @@ export const MODELS: readonly ModelEntry[] = [
     alternates: [{
       backend: "openrouter",
       upstreamId: "x-ai/grok-4.5",
+      evidence: ROUTE_EVIDENCE.openrouter,
       pricing: {
         promptPerMTok: 2, completionPerMTok: 6, requestUsd: 0,
         cacheReadMultiplier: 0.1, cacheWriteMultiplier: 1,
@@ -364,6 +381,7 @@ export const MODELS: readonly ModelEntry[] = [
     id: "openai/gpt-5.6-sol",
     backend: "codex",
     upstreamId: "gpt-5.6-sol",
+    evidence: ROUTE_EVIDENCE.codex,
     displayName: "GPT-5.6 Sol",
     description:
       "OpenAI GPT-5.6 (sol) via a ChatGPT subscription through the Codex backend. " +
@@ -390,6 +408,7 @@ export const MODELS: readonly ModelEntry[] = [
     alternates: [{
       backend: "openrouter",
       upstreamId: "openai/gpt-5.6-sol",
+      evidence: ROUTE_EVIDENCE.openrouter,
       pricing: {
         promptPerMTok: 5, completionPerMTok: 30, requestUsd: 0,
         cacheReadMultiplier: 0.1, cacheWriteMultiplier: 1,
@@ -409,6 +428,7 @@ export const MODELS: readonly ModelEntry[] = [
     id: "openai/gpt-5.6-luna",
     backend: "codex",
     upstreamId: "gpt-5.6-luna",
+    evidence: ROUTE_EVIDENCE.codex,
     displayName: "GPT-5.6 Luna",
     description:
       "The cheapest GPT-5.6 tier a ChatGPT subscription can reach. Same 1M " +
@@ -434,6 +454,7 @@ export const MODELS: readonly ModelEntry[] = [
     alternates: [{
       backend: "openrouter",
       upstreamId: "openai/gpt-5.6-luna",
+      evidence: ROUTE_EVIDENCE.openrouter,
       pricing: {
         promptPerMTok: 1, completionPerMTok: 6, requestUsd: 0,
         cacheReadMultiplier: 0.1, cacheWriteMultiplier: 1,
@@ -445,6 +466,7 @@ export const MODELS: readonly ModelEntry[] = [
     id: "openai/gpt-5.6-terra",
     backend: "codex",
     upstreamId: "gpt-5.6-terra",
+    evidence: ROUTE_EVIDENCE.codex,
     displayName: "GPT-5.6 Terra",
     description:
       "The middle GPT-5.6 tier on a ChatGPT subscription, between luna and sol.",
@@ -469,6 +491,7 @@ export const MODELS: readonly ModelEntry[] = [
     alternates: [{
       backend: "openrouter",
       upstreamId: "openai/gpt-5.6-terra",
+      evidence: ROUTE_EVIDENCE.openrouter,
       pricing: {
         promptPerMTok: 2.5, completionPerMTok: 15, requestUsd: 0,
         cacheReadMultiplier: 0.1, cacheWriteMultiplier: 1,
@@ -524,6 +547,7 @@ function bind(model: ModelEntry, backend: BackendId): ModelEntry | null {
     ...model,
     backend: alternate.backend,
     upstreamId: alternate.upstreamId,
+    evidence: alternate.evidence,
     pricing: alternate.pricing ?? model.pricing,
     caps: { ...model.caps, ...alternate.caps },
   };
@@ -542,6 +566,7 @@ function passthroughEntry(slug: string): ModelEntry {
     id: slug,
     backend: "openrouter",
     upstreamId: slug,
+    evidence: ROUTE_EVIDENCE.openrouter,
     displayName: slug,
     description: "Passthrough to OpenRouter; not in the local catalogue.",
     contextLength: 128_000,

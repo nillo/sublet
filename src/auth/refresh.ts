@@ -14,7 +14,18 @@
  *           (both extracted from the installed CLI binaries)
  */
 
-import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { BackendId } from "../backends/types.ts";
@@ -65,47 +76,133 @@ export function readStored(backend: BackendId): StoredCredential | null {
   return readStore()[backend] ?? null;
 }
 
+interface LockOwner {
+  id: string;
+  pid: number;
+  acquiredAt: number;
+}
+
+interface LockOptions {
+  timeoutMs: number;
+  staleMs: number;
+}
+
+const STORE_LOCK: LockOptions = { timeoutMs: 5_000, staleMs: 120_000 };
+const REFRESH_LOCK: LockOptions = { timeoutMs: 40_000, staleMs: 120_000 };
+
+function readLockOwner(lockPath: string): LockOwner | null {
+  try {
+    const parsed = JSON.parse(readFileSync(lockPath, "utf8")) as Partial<LockOwner>;
+    return typeof parsed.id === "string" &&
+      typeof parsed.pid === "number" &&
+      typeof parsed.acquiredAt === "number"
+      ? parsed as LockOwner
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function pidIsAlive(pid: number): boolean {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+function breakAbandonedLock(lockPath: string, staleMs: number): void {
+  try {
+    const owner = readLockOwner(lockPath);
+    const observedMtime = statSync(lockPath).mtimeMs;
+    const age = owner
+      ? Date.now() - owner.acquiredAt
+      : Date.now() - observedMtime;
+    if ((owner && !pidIsAlive(owner.pid)) || age > staleMs) {
+      // A second waiter may have removed the abandoned lock and a new owner may
+      // already hold the same path. Re-check identity before unlinking so stale
+      // cleanup cannot steal a healthy process's lock.
+      const current = readLockOwner(lockPath);
+      const sameOwner = owner
+        ? current?.id === owner.id
+        : current === null && statSync(lockPath).mtimeMs === observedMtime;
+      if (sameOwner) rmSync(lockPath, { force: true });
+    }
+  } catch {
+    // Another process may have released it between inspection and removal.
+  }
+}
+
+function tryAcquireLock(lockPath: string): LockOwner | null {
+  mkdirSync(dirname(lockPath), { recursive: true, mode: 0o700 });
+  const owner: LockOwner = { id: randomUUID(), pid: process.pid, acquiredAt: Date.now() };
+  let fd: number;
+  try {
+    fd = openSync(lockPath, "wx", 0o600);
+  } catch {
+    return null;
+  }
+  try {
+    writeFileSync(fd, JSON.stringify(owner), "utf8");
+  } finally {
+    closeSync(fd);
+  }
+  return owner;
+}
+
+function releaseLock(lockPath: string, owner: LockOwner): void {
+  try {
+    if (readLockOwner(lockPath)?.id === owner.id) rmSync(lockPath, { force: true });
+  } catch {
+    // Best effort. A dead-owner/stale timeout will recover an orphan.
+  }
+}
+
+function acquireLockSync(lockPath: string, options: LockOptions): LockOwner {
+  const deadline = Date.now() + options.timeoutMs;
+  const waitCell = new Int32Array(new SharedArrayBuffer(4));
+  let delay = 10;
+  while (Date.now() < deadline) {
+    const owner = tryAcquireLock(lockPath);
+    if (owner) return owner;
+    breakAbandonedLock(lockPath, options.staleMs);
+    Atomics.wait(waitCell, 0, 0, delay);
+    delay = Math.min(delay * 2, 100);
+  }
+  throw overloaded("credential store is busy; retry shortly");
+}
+
+async function acquireLock(lockPath: string, options: LockOptions): Promise<LockOwner> {
+  const deadline = Date.now() + options.timeoutMs;
+  let delay = 50;
+  while (Date.now() < deadline) {
+    const owner = tryAcquireLock(lockPath);
+    if (owner) return owner;
+    breakAbandonedLock(lockPath, options.staleMs);
+    const jitter = Math.floor(Math.random() * Math.max(1, Math.floor(delay / 4)));
+    await Bun.sleep(delay + jitter);
+    delay = Math.min(delay * 2, 500);
+  }
+  throw overloaded("credential refresh is busy; retry shortly");
+}
+
 /**
- * Read-modify-write the store under an exclusive lock.
+ * Read-modify-write the shared store under a short, strict exclusive lock.
  *
- * The rename is atomic, but the read → modify → write around it is not, and
- * `sublet serve` and `sublet doctor` are separate processes sharing this file.
- * Both read, both modify their own copy, and the later writer silently discards
- * the other's update. When the discarded update is a rotated refresh token, the
- * next refresh presents one the provider has already invalidated — which is
- * exactly the "revoked token keeps coming back" behaviour that made today's
- * credential failures so hard to read.
- *
- * `wx` is the lock: it fails if the file exists, so only one process holds it.
- * A stale lock from a killed process is broken after a second rather than
- * wedging the proxy forever, and failing to lock at all still performs the write
- * — losing a race is better than losing the credential.
+ * A write is never allowed to proceed without owning the lock: silently losing
+ * a rotated refresh token is worse than a retryable 503.
  */
 function withStoreLock(mutate: (store: Store) => void): void {
   const lockPath = `${STORE_PATH}.lock`;
-  const deadline = Date.now() + 1000;
-  let held = false;
-
-  while (Date.now() < deadline) {
-    try {
-      mkdirSync(STORE_DIR, { recursive: true, mode: 0o700 });
-      closeSync(openSync(lockPath, "wx", 0o600));
-      held = true;
-      break;
-    } catch {
-      // Break a lock left behind by a process that died mid-write.
-      try {
-        if (Date.now() - statSync(lockPath).mtimeMs > 5000) rmSync(lockPath, { force: true });
-      } catch { /* gone already */ }
-    }
-  }
-
+  const owner = acquireLockSync(lockPath, STORE_LOCK);
   try {
     const store = readStore();
     mutate(store);
     writeStore(store);
   } finally {
-    if (held) { try { rmSync(lockPath, { force: true }); } catch { /* best effort */ } }
+    releaseLock(lockPath, owner);
   }
 }
 
@@ -115,6 +212,37 @@ export function writeStored(backend: BackendId, credential: StoredCredential): v
 
 export function clearStored(backend: BackendId): void {
   withStoreLock((store) => { delete store[backend]; });
+}
+
+export interface RefreshLockOptions {
+  /** Test seam; production always uses the owner-only Sublet store directory. */
+  directory?: string;
+  timeoutMs?: number;
+  staleMs?: number;
+}
+
+/**
+ * Serialize a complete token exchange per backend across Sublet processes.
+ *
+ * Different providers deliberately use different lock files, so a slow auth
+ * server cannot block unrelated providers.
+ */
+export async function withBackendRefreshLock<T>(
+  backend: BackendId,
+  operation: () => Promise<T>,
+  options: RefreshLockOptions = {},
+): Promise<T> {
+  const directory = options.directory ?? STORE_DIR;
+  const lockPath = join(directory, `credentials.${backend}.refresh.lock`);
+  const owner = await acquireLock(lockPath, {
+    timeoutMs: options.timeoutMs ?? REFRESH_LOCK.timeoutMs,
+    staleMs: options.staleMs ?? REFRESH_LOCK.staleMs,
+  });
+  try {
+    return await operation();
+  } finally {
+    releaseLock(lockPath, owner);
+  }
 }
 
 // -------------------------------------------------------------- refreshers
@@ -264,6 +392,33 @@ export function needsRefresh(expiresAt: number | null): boolean {
   return Date.now() >= expiresAt - REFRESH_MARGIN_MS;
 }
 
+/** Testable core: the process-local single-flight wrapper lives below. */
+export async function refreshCredentialWith(
+  backend: BackendId,
+  seed: RefreshSeed,
+  refresher: (seed: RefreshSeed) => Promise<StoredCredential>,
+  lockOptions: RefreshLockOptions = {},
+): Promise<StoredCredential> {
+  const snapshot = readStored(backend);
+  return withBackendRefreshLock(backend, async () => {
+    // Another process may have completed the same rotating exchange while we
+    // waited. Re-read only after owning the lock and reuse its result. The
+    // second condition also covers a process that started just after the first
+    // one released: a fresh stored rotation beats the older seed it was given.
+    const current = readStored(backend);
+    const changedWhileWaiting = current &&
+      JSON.stringify(current) !== JSON.stringify(snapshot);
+    const newerThanSeed = current &&
+      current.refreshToken !== seed.refreshToken &&
+      !needsRefresh(current.expiresAt);
+    if (current && (changedWhileWaiting || newerThanSeed)) return current;
+
+    const credential = await refresher(seed);
+    writeStored(backend, credential);
+    return credential;
+  }, lockOptions);
+}
+
 export async function refreshCredential(
   backend: BackendId,
   seed: RefreshSeed,
@@ -276,9 +431,7 @@ export async function refreshCredential(
 
   const promise = (async () => {
     try {
-      const credential = await refresher(seed);
-      writeStored(backend, credential);
-      return credential;
+      return await refreshCredentialWith(backend, seed, refresher);
     } finally {
       inFlight.delete(backend);
     }
@@ -317,11 +470,9 @@ export async function probeRefreshToken(
   backend: BackendId,
   seed: RefreshSeed,
 ): Promise<{ ok: boolean; detail: string }> {
-  const refresher = REFRESHERS[backend];
-  if (!refresher) return { ok: false, detail: "no refresh flow for this backend" };
+  if (!REFRESHERS[backend]) return { ok: false, detail: "no refresh flow for this backend" };
   try {
-    const credential = await refresher(seed);
-    writeStored(backend, credential);
+    const credential = await refreshCredential(backend, seed);
     const hours = Math.round((credential.expiresAt - Date.now()) / 3_600_000);
     return { ok: true, detail: `refresh works (new token valid ~${hours}h)` };
   } catch (error) {

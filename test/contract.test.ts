@@ -39,12 +39,21 @@ afterAll(async () => {
 });
 
 describe("open routes", () => {
-  test("/healthz reports status and available backends", async () => {
+  test("/healthz exposes only liveness", async () => {
     const response = await fetch(`${base}/healthz`);
     expect(response.status).toBe(200);
-    const body = (await response.json()) as { status: string; backends: string[] };
+    const body = (await response.json()) as { status: string; backends?: string[] };
+    expect(body.status).toBe("ok");
+    expect(body.backends).toBeUndefined();
+  });
+
+  test("/v1/health reports detailed local state", async () => {
+    const response = await fetch(`${base}/v1/health`);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { status: string; backends: string[]; queued: number };
     expect(body.status).toBe("ok");
     expect(Array.isArray(body.backends)).toBe(true);
+    expect(body.queued).toBe(0);
   });
 
   test("/v1/models is reachable with NO Authorization header", async () => {
@@ -102,16 +111,22 @@ describe("error envelope", () => {
     expect(typeof body.error.code).toBe("string");
   });
 
-  // An unroutable model no longer hard-fails: it degrades to the default model
-  // (a cheap subscription-backed one) so a client whose model list predates this
-  // proxy keeps working. The substitution is always reported, never silent.
-  //
-  // Asserted against the response builder rather than over HTTP. Driving this
-  // through the server would dispatch to the default model's real backend on any
-  // machine that has a Claude credential — spending subscription quota and
-  // making the result depend on upstream latency. The contract worth pinning is
-  // that the substitution reaches the `sublet` extension, and that is here.
-  test("an unservable model falls back to the default and says so", () => {
+  test("an explicitly unknown model is rejected by default", () => {
+    expect(() =>
+      normalizeChatRequest(
+        { model: "totally-made-up/model", messages: [{ role: "user", content: "hi" }] },
+        {
+          requestId: "t",
+          signal: new AbortController().signal,
+          reasoningBudgetGuard: true,
+          meteredAvailable: false,
+          defaultModel: "anthropic/claude-haiku-4.5",
+        },
+      ),
+    ).toThrow();
+  });
+
+  test("unknown-model substitution is opt-in and remains visible", () => {
     const { request, substitutedFor } = normalizeChatRequest(
       { model: "totally-made-up/model", messages: [{ role: "user", content: "hi" }] },
       {
@@ -120,6 +135,7 @@ describe("error envelope", () => {
         reasoningBudgetGuard: true,
         meteredAvailable: false,
         defaultModel: "anthropic/claude-haiku-4.5",
+        substituteUnknownModels: true,
       },
     );
     expect(request.model.id).toBe("anthropic/claude-haiku-4.5");
@@ -196,6 +212,62 @@ describe("error envelope", () => {
       await small.close();
     }
   });
+
+  test("browser-origin requests are rejected before routing", async () => {
+    const response = await fetch(`${base}/v1/chat/completions`, {
+      method: "POST",
+      headers: {
+        "content-type": "text/plain",
+        origin: "https://attacker.example",
+        "sec-fetch-site": "cross-site",
+      },
+      body: JSON.stringify({ model: "opus", messages: [{ role: "user", content: "hi" }] }),
+    });
+    expect(response.status).toBe(403);
+    expect((await response.json() as { error: { code: string } }).error.code)
+      .toBe("browser_request_forbidden");
+  });
+
+  test("non-JSON completion requests are rejected with 415", async () => {
+    const response = await fetch(`${base}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body: "{}",
+    });
+    expect(response.status).toBe(415);
+  });
+
+  test("a DNS-rebinding Host is rejected on tokenless loopback", async () => {
+    const response = await fetch(`${base}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", host: "attacker.example:8788" },
+      body: "{}",
+    });
+    expect(response.status).toBe(403);
+    expect((await response.json() as { error: { code: string } }).error.code).toBe("host_not_allowed");
+  });
+
+  test("JSON with a charset passes the media-type gate", async () => {
+    const response = await fetch(`${base}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json; charset=utf-8" },
+      body: "{not json",
+    });
+    expect(response.status).toBe(400);
+    expect((await response.json() as { error: { code: string } }).error.code).toBe("invalid_json");
+  });
+
+  test("OPTIONS never enables CORS", async () => {
+    const response = await fetch(`${base}/v1/chat/completions`, {
+      method: "OPTIONS",
+      headers: {
+        origin: "https://attacker.example",
+        "access-control-request-method": "POST",
+      },
+    });
+    expect(response.status).toBe(404);
+    expect(response.headers.get("access-control-allow-origin")).toBeNull();
+  });
 });
 
 describe("authentication", () => {
@@ -228,9 +300,29 @@ describe("authentication", () => {
     expect(response.status).toBe(401);
   });
 
-  test("/v1/models stays open even when a token is configured", async () => {
-    expect((await fetch(`${securedBase}/v1/models`)).status).toBe(200);
+  test("/v1/models stays open but only a valid token gets the live view", async () => {
+    const publicResponse = await fetch(`${securedBase}/v1/models`);
+    const invalidResponse = await fetch(`${securedBase}/v1/models`, {
+      headers: { authorization: "Bearer wrong" },
+    });
+    const liveResponse = await fetch(`${securedBase}/v1/models`, {
+      headers: { authorization: "Bearer s3cret" },
+    });
+    expect(publicResponse.status).toBe(200);
+    expect(invalidResponse.status).toBe(200);
+    expect(liveResponse.status).toBe(200);
+    const publicBody = await publicResponse.json() as { data: unknown[] };
+    const invalidBody = await invalidResponse.json() as { data: unknown[] };
+    expect(invalidBody).toEqual(publicBody);
+    expect(publicBody.data.length).toBeGreaterThan(0);
     expect((await fetch(`${securedBase}/healthz`)).status).toBe(200);
+  });
+
+  test("detailed health requires the configured token", async () => {
+    expect((await fetch(`${securedBase}/v1/health`)).status).toBe(401);
+    expect((await fetch(`${securedBase}/v1/health`, {
+      headers: { authorization: "Bearer s3cret" },
+    })).status).toBe(200);
   });
 });
 

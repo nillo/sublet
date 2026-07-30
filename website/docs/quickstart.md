@@ -103,7 +103,7 @@ curl http://127.0.0.1:8788/v1/chat/completions \
 | `bun run doctor` | credential status, renewal health, live backend probes |
 | `bun run models` | catalogue with prices, capabilities and routes |
 | `bun run matrix` | live: every model × route × chat/stream/tools/schema |
-| `bun run check` | typecheck + 130 tests, no network |
+| `bun run check` | typecheck + 214 tests, no network |
 | `bun run build` | produce `dist/cli.js` |
 
 ## Credentials
@@ -122,8 +122,9 @@ absent from `/v1/models`.
 ## Staying up overnight
 
 Grok's access token lasts about six hours and Codex's about ten days. Both are
-refreshed in the background at expiry-minus-five-minutes, single-flight so
-concurrent requests share one refresh. Refreshed tokens are written to
+refreshed in the background at expiry-minus-five-minutes. Concurrent requests
+share one refresh in-process, while a cross-process lock covers the complete
+re-read → refresh → persist cycle. Refreshed tokens are written to
 `~/.config/sublet/credentials.json` (mode 0600, atomic) — **never** back into the
 CLI's own file, because refresh tokens rotate and racing the CLI is how you get
 logged out of your own tooling.

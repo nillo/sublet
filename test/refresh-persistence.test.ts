@@ -38,12 +38,12 @@ describe("refresh token persistence", () => {
     expect(stored?.accessToken).toBe("at-2");
   });
 
-  test("probeRefreshToken is wired to writeStored, not to a discard", async () => {
-    // Source-level assertion: the failure was a missing call, and only the call
-    // being present distinguishes the fixed function from the broken one.
+  test("probeRefreshToken uses the same persisted refresh path as requests", async () => {
+    // Source-level assertion: probes must not bypass the cross-process lock or
+    // discard the rotated replacement.
     const src = await Bun.file(new URL("../src/auth/refresh.ts", import.meta.url)).text();
     const probe = src.slice(src.indexOf("export async function probeRefreshToken"));
     const body = probe.slice(0, probe.indexOf("\n}"));
-    expect(body).toContain("writeStored(backend, credential)");
+    expect(body).toContain("refreshCredential(backend, seed)");
   });
 });

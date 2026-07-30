@@ -11,6 +11,7 @@ const sidebars = {
       items: ['models', 'providers', 'integrations', 'api', 'configuration'],
     },
     'findings',
+    'changelog',
     'license',
   ],
 };

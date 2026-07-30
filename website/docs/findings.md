@@ -128,7 +128,8 @@ reads that field, applies a per-model output floor, and raises an explicit
 
 ## Backend matrix
 
-All four verified live.
+All four subscription backends were verified live during capability discovery.
+The optional OpenRouter route is tested by the same matrix.
 
 | backend | endpoint | dialect | auth source |
 |---|---|---|---|
@@ -139,6 +140,21 @@ All four verified live.
 
 Three of four speak OpenAI natively, so only Claude and Codex need real
 translation.
+
+### v0.3 live matrix — 31 July 2026
+
+A fresh proxy exposed all five configured backends and exercised 18
+model/provider routes. Fifteen routes were fully green and 58 capability checks
+passed. The only failures were the three direct Claude Max chat probes, all
+blocked by the account's persisted `insufficient_quota` cooldown; Opus, Sonnet
+and Haiku passed chat, streaming, tools and structured output through
+OpenRouter. Direct z.ai, Grok and Codex routes also passed every capability they
+declare.
+
+The two skipped cells were expected: GLM-4.6 declares schema-guided output
+unsupported. An omitted-model contract probe selected Haiku, while an explicitly
+unknown model returned HTTP 400 `model_not_found`. See the
+[v0.3 changelog](/docs/changelog) for the release summary.
 
 ### Per-backend gotchas
 

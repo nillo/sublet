@@ -69,6 +69,8 @@ export interface AnthropicNormalizeOptions {
   meteredAvailable?: boolean;
   /** Model used when none is given or the requested one cannot be served. */
   defaultModel?: string;
+  /** Replace an explicitly unknown model with `defaultModel`. Off by default. */
+  substituteUnknownModels?: boolean;
   headerProvider?: string | undefined;
   /** Emits the `route` decision event. Omit to resolve without logging. */
   log?: Logger | undefined;
@@ -275,7 +277,7 @@ export function normalizeAnthropicRequest(
       preference: providerPreference(options.headerProvider),
       allowMeteredFallback: options.meteredFallback !== false,
       meteredAvailable: options.meteredAvailable !== false,
-      defaultModel: options.defaultModel,
+      defaultModel: options.substituteUnknownModels ? options.defaultModel : undefined,
       dialect: "anthropic",
       requestId: options.requestId,
     });

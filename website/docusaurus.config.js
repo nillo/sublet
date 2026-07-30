@@ -49,6 +49,7 @@ const config = {
           { type: "docSidebar", sidebarId: "docs", position: "left", label: "Docs" },
           { to: "/docs/quickstart", label: "Quick start", position: "left" },
           { to: "/docs/findings", label: "Findings", position: "left" },
+          { to: "/docs/changelog", label: "v0.3", position: "left" },
           {
             href: `https://github.com/${ORG}/${REPO}`,
             label: "GitHub",
@@ -71,6 +72,7 @@ const config = {
             title: "More",
             items: [
               { label: "Findings", to: "/docs/findings" },
+              { label: "Changelog", to: "/docs/changelog" },
               { label: "License & disclaimer", to: "/docs/license" },
               { label: "GitHub", href: `https://github.com/${ORG}/${REPO}` },
               { label: "ProofOfWork Agency", href: `https://github.com/${ORG}` },

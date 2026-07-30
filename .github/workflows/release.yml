@@ -1,0 +1,142 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-matrix:
+    runs-on: [self-hosted, sublet-canary]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.3.14
+      - run: bun install --frozen-lockfile
+      - name: Start isolated proxy
+        run: |
+          mkdir -p artifacts
+          bun run src/cli.ts serve --port 18789 --log-file artifacts/proxy.jsonl >artifacts/proxy-console.log 2>&1 &
+          echo "$!" > artifacts/proxy.pid
+          for attempt in $(seq 1 30); do
+            curl --fail --silent http://127.0.0.1:18789/healthz && exit 0
+            sleep 1
+          done
+          exit 1
+      - name: Exercise every model on every available route
+        run: bun run scripts/matrix.ts --base http://127.0.0.1:18789 --require-backends claude-max,zai,grok,codex --report artifacts/full-matrix.json
+      - name: Stop proxy
+        if: always()
+        run: |
+          if [ -f artifacts/proxy.pid ]; then kill "$(cat artifacts/proxy.pid)" 2>/dev/null || true; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: release-live-matrix
+          path: artifacts
+          retention-days: 30
+
+  build:
+    needs: live-matrix
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      tarball: ${{ steps.pack.outputs.tarball }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.3.14
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 20
+          registry-url: https://npm.pkg.github.com
+          scope: "@proofofwork-agency"
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun run evidence:release
+      - run: bun run build
+      - name: Match package version to release tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: test "v$(node -p 'require(\"./package.json\").version')" = "$GITHUB_REF_NAME"
+      - name: Pack exactly once
+        id: pack
+        run: |
+          tarball=$(npm pack --ignore-scripts --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s)[0].filename))')
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+      - name: Consumer smoke test
+        run: |
+          consumer="$RUNNER_TEMP/sublet-consumer"
+          mkdir -p "$consumer"
+          cd "$consumer"
+          npm init -y >/dev/null
+          npm install "$GITHUB_WORKSPACE/${{ steps.pack.outputs.tarball }}" --ignore-scripts
+          bun -e 'import("@proofofwork-agency/sublet").then(m => { if (!m.MODELS?.length) process.exit(1) })'
+      - name: Generate CycloneDX SBOM
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          path: ./${{ steps.pack.outputs.tarball }}
+          format: cyclonedx-json
+          output-file: sublet.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+          dependency-snapshot: false
+      - name: Checksums and portable provenance
+        run: |
+          sha256sum "${{ steps.pack.outputs.tarball }}" sublet.cdx.json > SHA256SUMS
+          bun run scripts/create-provenance.ts \
+            --artifact "${{ steps.pack.outputs.tarball }}" \
+            --output sublet.intoto.json \
+            --commit "${GITHUB_SHA}" \
+            --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+      - name: Signed GitHub provenance when the repository plan supports it
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d # v4
+        with:
+          subject-path: ${{ steps.pack.outputs.tarball }}
+      - name: Explain private-repository attestation boundary
+        if: ${{ github.event.repository.private }}
+        run: echo "GitHub Team does not support signed attestations for private repositories; publishing portable in-toto provenance instead."
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-package
+          path: |
+            ${{ steps.pack.outputs.tarball }}
+            sublet.cdx.json
+            sublet.intoto.json
+            SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-package
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 20
+          registry-url: https://npm.pkg.github.com
+          scope: "@proofofwork-agency"
+      - name: Publish the tested tarball
+        run: npm publish "${{ needs.build.outputs.tarball }}" --ignore-scripts
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Attach immutable release assets
+        run: gh release create "$GITHUB_REF_NAME" ./*.tgz sublet.cdx.json sublet.intoto.json SHA256SUMS --generate-notes --verify-tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

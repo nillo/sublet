@@ -17,6 +17,7 @@
 
 import type { ModelEntry } from "./models.ts";
 import { MODELS, providersFor } from "./models.ts";
+import { evidenceVerifiedAt } from "./evidence.ts";
 import type { TokenUsage } from "../backends/types.ts";
 
 export type PricingMode = "list" | "zero";
@@ -164,6 +165,8 @@ export function toOpenRouterModel(model: ModelEntry, mode: PricingMode): Record<
       json_schema: caps.jsonSchema,
       max_strict_schema_bytes: caps.maxStrictSchemaBytes,
       pricing_source: pricing.source,
+      evidence_ids: model.evidence,
+      evidence_verified_at: evidenceVerifiedAt(model.evidence),
     },
   };
 }
@@ -219,6 +222,7 @@ function bindForListing(model: ModelEntry, backend: string): ModelEntry | null {
     ...model,
     backend: alternate.backend,
     upstreamId: alternate.upstreamId,
+    evidence: alternate.evidence,
     pricing: alternate.pricing ?? model.pricing,
     caps: { ...model.caps, ...alternate.caps },
   };
