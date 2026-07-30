@@ -231,7 +231,13 @@ function jsonLine(level: LogLevel, message: string, fields?: Record<string, unkn
 function appendJsonLine(path: string, line: string, maxBytes: number, keepFiles: number): void {
   const directory = dirname(path);
   if (!existsSync(directory)) mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const currentSize = existsSync(path) ? statSync(path).size : 0;
+  const current = existsSync(path) ? statSync(path) : null;
+  if (current && !current.isFile()) {
+    const error = new Error(`JSONL log target is not a regular file: ${path}`) as NodeJS.ErrnoException;
+    error.code = current.isDirectory() ? "EISDIR" : "EINVAL";
+    throw error;
+  }
+  const currentSize = current?.size ?? 0;
   if (currentSize > 0 && currentSize + Buffer.byteLength(line) > maxBytes) {
     rotate(path, keepFiles);
   }

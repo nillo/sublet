@@ -119,6 +119,8 @@ describe("rotating JSONL log", () => {
     }
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain("JSONL logging disabled");
+    expect(statSync(directoryAsFile).isDirectory()).toBe(true);
+    expect(existsSync(`${directoryAsFile}.1`)).toBe(false);
   });
 
   test("doctor aggregation exposes counts but no request content", () => {
