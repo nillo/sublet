@@ -6,6 +6,7 @@ website/node_modules/
 dist/
 website/build/
 website/.docusaurus/
+artifacts/
 
 # local agent-collaboration state — contains daemon tokens and session logs
 .contextrelay/

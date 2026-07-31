@@ -28,6 +28,9 @@ point-in-time evidence, not an availability guarantee.
 
 - Split the HTTP server into request handlers and shared HTTP/completion
   plumbing.
+- Add opt-in, per-proxy CLI-like header emulation through `--mask` /
+  `SUBLET_MASK=1`. Required protocol headers remain enabled without it; disabled
+  mode does not probe local CLIs, and OpenRouter keeps honest attribution.
 - Add optional owner-only rotating JSONL logs through `SUBLET_LOG_FILE`,
   `SUBLET_LOG_MAX_BYTES` and `SUBLET_LOG_KEEP`.
 - Add safe 24-hour log aggregates to `sublet doctor`.
@@ -36,7 +39,7 @@ point-in-time evidence, not an availability guarantee.
 
 ### Release engineering
 
-- Expand the keyless regression suite to 214 tests.
+- Expand the keyless regression suite to 231 tests.
 - Add pinned GitHub Actions, dependency updates, security scanning, SBOM,
   checksums and release provenance.
 - Build and install the exact package tarball in an empty consumer before

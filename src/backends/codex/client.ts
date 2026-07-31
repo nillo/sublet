@@ -15,6 +15,7 @@
 
 import { ProxyError, mapUpstreamStatus, upstream, toProxyError } from "../../errors.ts";
 import { getFreshCredential, invalidateStoredCredential } from "../../auth/store.ts";
+import { maskHeaders } from "../mask.ts";
 import { sseEvents } from "../openai-compatible.ts";
 import type {
   Backend, CompletionDelta, CompletionRequest, CompletionResult,
@@ -136,15 +137,15 @@ export class CodexBackend implements Backend {
   readonly id = "codex" as const;
   readonly label = "Codex";
 
+  constructor(private readonly maskEnabled = false) {}
+
   private async headers(): Promise<Record<string, string>> {
     const credential = await getFreshCredential("codex");
     return {
       "content-type": "application/json",
       authorization: `Bearer ${credential.token}`,
-      "OpenAI-Beta": "responses=experimental",
-      originator: "codex_cli_rs",
-      session_id: crypto.randomUUID(),
-      accept: "text/event-stream",
+      // OpenAI-Beta and optional CLI-like identity — see backends/mask.ts
+      ...maskHeaders("codex", this.maskEnabled),
       ...credential.headers, // carries chatgpt-account-id
     };
   }

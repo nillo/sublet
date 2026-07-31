@@ -17,6 +17,7 @@
 
 import { mapUpstreamStatus, schemaTooLarge, upstream, toProxyError } from "../../errors.ts";
 import { getFreshCredential, invalidateStoredCredential } from "../../auth/store.ts";
+import { maskHeaders, maskSystemPrefix } from "../mask.ts";
 import { sanitizeForAnthropic, UnrepresentableSchemaError } from "./schema.ts";
 import type {
   Backend, CompletionDelta, CompletionRequest, CompletionResult,
@@ -25,21 +26,21 @@ import type {
 import { emptyUsage } from "../types.ts";
 
 const API_URL = "https://api.anthropic.com/v1/messages";
-const ANTHROPIC_VERSION = "2023-06-01";
-const BETA_HEADERS = "oauth-2025-04-20,claude-code-20250219,fine-grained-tool-streaming-2025-05-14";
-
-/** Byte-exact. Non-Haiku models reject a request whose first system block differs. */
-const CLAUDE_CODE_SYSTEM = "You are Claude Code, Anthropic's official CLI for Claude.";
 
 /** Name for the synthetic tool used on rung 2 of the structured-output ladder. */
 const STRUCTURED_TOOL_NAME = "emit_structured_response";
+
+/** Byte-exact first system block — defined in `mask.ts` (Claude Code OAuth path). */
+function claudeCodeSystem(): string {
+  return maskSystemPrefix("claude-max") ?? "You are Claude Code, Anthropic's official CLI for Claude.";
+}
 
 const DEFAULT_TIMEOUT_MS = 300_000;
 
 // ------------------------------------------------------------------ requests
 
 function systemBlocks(callerSystem: string | null): unknown[] {
-  const blocks: unknown[] = [{ type: "text", text: CLAUDE_CODE_SYSTEM }];
+  const blocks: unknown[] = [{ type: "text", text: claudeCodeSystem() }];
   if (callerSystem) {
     // cache_control on the last block caches tools+system together. This is the
     // quota strategy, not an optimisation: a long run with a large stable
@@ -253,6 +254,8 @@ export class AnthropicBackend implements Backend {
   readonly id = "claude-max" as const;
   readonly label = "Claude";
 
+  constructor(private readonly maskEnabled = false) {}
+
   private async headers(): Promise<Record<string, string>> {
     const credential = await getFreshCredential("claude-max");
     // Anthropic takes two credential kinds on two different headers. OAuth
@@ -267,8 +270,8 @@ export class AnthropicBackend implements Backend {
       ...(isApiKey
         ? { "x-api-key": credential.token }
         : { authorization: `Bearer ${credential.token}` }),
-      "anthropic-version": ANTHROPIC_VERSION,
-      "anthropic-beta": BETA_HEADERS,
+      // Version, beta flags, UA — see backends/mask.ts
+      ...maskHeaders("claude-max", this.maskEnabled),
       ...credential.headers,
     };
   }
@@ -454,7 +457,7 @@ export class AnthropicBackend implements Backend {
         body: JSON.stringify({
           model: "claude-haiku-4-5",
           max_tokens: 16,
-          system: [{ type: "text", text: CLAUDE_CODE_SYSTEM }],
+          system: [{ type: "text", text: claudeCodeSystem() }],
           messages: [{ role: "user", content: "Reply with exactly: OK" }],
         }),
         signal: AbortSignal.timeout(30_000),

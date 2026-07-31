@@ -13,7 +13,7 @@ subscriptions you already pay for.
 [Changelog](https://proofofwork-agency.github.io/sublet/docs/changelog)
 
 [![docs](https://img.shields.io/badge/docs-github.io-1f6feb)](https://proofofwork-agency.github.io/sublet/)
-[![tests](https://img.shields.io/badge/tests-214%20passing-2ea043)](#development)
+[![tests](https://img.shields.io/badge/tests-231%20passing-2ea043)](#development)
 [![runtime deps](https://img.shields.io/badge/runtime%20deps-0-2ea043)](#)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
@@ -42,6 +42,11 @@ Bun + TypeScript. **Zero runtime dependencies.**
 > default, cross-process credential refresh locking, authenticated operational
 > health, rotating JSONL logs and a hardened release pipeline. See the
 > [changelog](CHANGELOG.md).
+>
+> Optional per-provider CLI-like header emulation lives in
+> `src/backends/mask.ts` and is enabled with `SUBLET_MASK=1` or `--mask`
+> (default off). It is best-effort header compatibility, not an
+> anti-detection guarantee.
 
 > [!IMPORTANT]
 > **Read [DISCLAIMER.md](DISCLAIMER.md) before using this.**

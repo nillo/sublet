@@ -34,6 +34,12 @@ export interface ProxyConfig {
   logMaxBytes: number;
   /** Number of rotated JSONL files to retain, excluding the active file. */
   logKeepFiles: number;
+  /**
+   * Opt-in best-effort CLI-like header emulation. Required protocol headers
+   * still go out when false — without them several subscription endpoints
+   * reject the request.
+   */
+  mask: boolean;
 }
 
 const DEFAULTS = {
@@ -73,9 +79,23 @@ export function loadConfig(overrides: Partial<ProxyConfig> = {}): ProxyConfig {
     logFile: logFile && logFile.trim() ? logFile : null,
     logMaxBytes: envInt("SUBLET_LOG_MAX_BYTES", DEFAULTS.logMaxBytes),
     logKeepFiles: envInt("SUBLET_LOG_KEEP", DEFAULTS.logKeepFiles),
+    // Optional header emulation is opt-in. Required protocol headers remain
+    // independent of this flag (see backends/mask.ts).
+    mask: parseMaskEnv(process.env["SUBLET_MASK"]),
     ...overrides,
   };
   return config;
+}
+
+/** `1`/`true`/`on`/`yes` → true; `0`/`false`/`off`/`no` → false; unset → false. */
+function parseMaskEnv(raw: string | undefined): boolean {
+  if (raw == null || raw.trim() === "") return false;
+  const value = raw.trim().toLowerCase();
+  if (value === "0" || value === "false" || value === "off" || value === "no") return false;
+  if (value === "1" || value === "true" || value === "on" || value === "yes") return true;
+  throw new Error(
+    `SUBLET_MASK="${raw}" is invalid; use 1/0, true/false, on/off or yes/no.`,
+  );
 }
 
 /**

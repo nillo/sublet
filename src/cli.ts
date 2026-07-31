@@ -14,6 +14,12 @@ import { canRefresh, probeRefreshToken } from "./auth/refresh.ts";
 import { allCooldowns } from "./runtime/cooldown.ts";
 import { summarizeLogFile } from "./runtime/log.ts";
 import { getBackend } from "./backends/registry.ts";
+import {
+  discoverCliVersions,
+  maskStatusLine,
+  maskVersionReport,
+  PROVIDER_MASKS,
+} from "./backends/mask.ts";
 import { MODELS, providersFor } from "./catalog/models.ts";
 import { perTokenString } from "./catalog/pricing.ts";
 import type { BackendId } from "./backends/types.ts";
@@ -66,6 +72,13 @@ function configFromFlags(flags: Map<string, string>): Partial<ProxyConfig> {
     }
     return value;
   };
+  const bool = (name: string, raw: string): boolean => {
+    const value = raw.trim().toLowerCase();
+    if (value === "1" || value === "true" || value === "on" || value === "yes") return true;
+    if (value === "0" || value === "false" || value === "off" || value === "no") return false;
+    console.error(`${RED}--${name} must be a boolean (got "${raw}")${RESET}`);
+    process.exit(2);
+  };
 
   if (host) overrides.host = host;
   if (port) overrides.port = int("port", port, 0, 65535);
@@ -77,6 +90,12 @@ function configFromFlags(flags: Map<string, string>): Partial<ProxyConfig> {
   if (logMaxBytes) overrides.logMaxBytes = int("log-max-bytes", logMaxBytes, 1024, 2_147_483_647);
   if (logKeep) overrides.logKeepFiles = int("log-keep", logKeep, 1, 100);
   if (flags.get("substitute-unknown") === "true") overrides.substituteUnknownModels = true;
+  // Bare --mask means on. `--no-mask=false` is deliberately a no-op rather
+  // than accidentally enabling the negative flag.
+  const mask = flags.get("mask");
+  const noMask = flags.get("no-mask");
+  if (mask !== undefined) overrides.mask = bool("mask", mask);
+  if (noMask !== undefined && bool("no-mask", noMask)) overrides.mask = false;
   return overrides;
 }
 
@@ -89,7 +108,7 @@ async function cmdServe(flags: Map<string, string>): Promise<void> {
   const ready = statuses.filter((s) => s.ok);
 
   console.log(`\nsublet listening on ${handle.url}`);
-  console.log(`${DIM}  pricing=${config.pricingMode}  concurrency=${config.maxConcurrency}  auth=${config.token ? "bearer token required" : "none (loopback only)"}${RESET}`);
+  console.log(`${DIM}  pricing=${config.pricingMode}  concurrency=${config.maxConcurrency}  auth=${config.token ? "bearer token required" : "none (loopback only)"}  ${maskStatusLine(config.mask)}${RESET}`);
   console.log(`\n  backends ready: ${ready.length > 0 ? ready.map((s) => s.backend).join(", ") : `${RED}none${RESET}`}`);
   for (const status of statuses.filter((s) => !s.ok)) {
     console.log(`${DIM}  unavailable: ${status.backend} — ${status.detail}${RESET}`);
@@ -110,8 +129,22 @@ async function cmdServe(flags: Map<string, string>): Promise<void> {
 async function cmdDoctor(renew: boolean, flags: Map<string, string>): Promise<void> {
   const config = loadConfig(configFromFlags(flags));
   console.log("\nsublet doctor\n");
+  if (config.mask) discoverCliVersions();
+  console.log(`mask  ${maskStatusLine(config.mask)}`);
+  if (config.mask) {
+    console.log(`${DIM}  CLI versions (piped into mask templates):${RESET}`);
+    for (const line of maskVersionReport()) {
+      console.log(`${DIM}       ${line}${RESET}`);
+    }
+    for (const [id, profile] of Object.entries(PROVIDER_MASKS)) {
+      const staticKeys = [...Object.keys(profile.required), ...Object.keys(profile.mask)];
+      const sys = profile.systemPrefix ? "+systemPrefix" : "";
+      const ver = profile.versionFrom ? ` versionFrom=${profile.versionFrom}` : "";
+      console.log(`${DIM}       ${id.padEnd(12)} ${staticKeys.join(",") || "(none)"}${sys}${ver} — ${profile.note}${RESET}`);
+    }
+  }
 
-  console.log("credentials");
+  console.log("\ncredentials");
   const statuses = surveyCredentials();
   for (const status of statuses) {
     const mark = status.ok ? `${GREEN}ok  ${RESET}` : `${RED}FAIL${RESET}`;
@@ -198,7 +231,7 @@ async function cmdDoctor(renew: boolean, flags: Map<string, string>): Promise<vo
     reachable.map(async (id) => {
       const started = Date.now();
       try {
-        const health = await getBackend(id).health();
+        const health = await getBackend(id, config.mask).health();
         return { id, ...health, ms: Date.now() - started };
       } catch (error) {
         return { id, ok: false, detail: String(error).slice(0, 120), ms: Date.now() - started };
@@ -257,14 +290,18 @@ sublet — subscription-backed OpenAI / OpenRouter / Anthropic gateway
   sublet serve [--host H] [--port N] [--token T] [--pricing list|zero]
                   [--concurrency N] [--log silent|error|info|debug]
                   [--log-file PATH] [--log-max-bytes N] [--log-keep N]
-                  [--substitute-unknown]
+                  [--substitute-unknown] [--mask|--no-mask]
   sublet doctor              check credentials and probe every backend
   sublet models              print the catalog and per-model capabilities
+
+  --mask / --no-mask         best-effort CLI-like headers (default: off).
+                             Required protocol headers always remain enabled.
 
 environment
   SUBLET_HOST SUBLET_PORT SUBLET_TOKEN SUBLET_PRICING
   SUBLET_MAX_CONCURRENCY SUBLET_LOG SUBLET_REASONING_BUDGET_GUARD
   SUBLET_MODEL_SUBSTITUTION SUBLET_LOG_FILE SUBLET_LOG_MAX_BYTES SUBLET_LOG_KEEP
+  SUBLET_MASK                1|0 (default 0) — see src/backends/mask.ts
 `);
 }
 

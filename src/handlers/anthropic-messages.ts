@@ -47,7 +47,7 @@ export async function handleAnthropicMessages(
       log,
     });
 
-  const backend = requireBackend(request.model.backend);
+  const backend = requireBackend(request.model.backend, config.mask);
   assertNotCoolingDown(backend.id, backend.label);
   const context: AnthropicRespondContext = {
     id: requestId,

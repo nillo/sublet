@@ -11,24 +11,17 @@ import { getCredential, getFreshCredential } from "../auth/store.ts";
 import { notFound } from "../errors.ts";
 import { AnthropicBackend } from "./anthropic/client.ts";
 import { CodexBackend } from "./codex/client.ts";
+import { maskHeaders, openRouterAttributionHeaders } from "./mask.ts";
 import { OpenAICompatibleBackend } from "./openai-compatible.ts";
 import type { Backend, BackendId } from "./types.ts";
 
-/**
- * Grok Build rejects any request without a client-version header:
- *   426 "Your Grok CLI version (none) is outdated."
- * Measured: the version header alone is sufficient; the identifier/mode/surface
- * headers the CLI also sends are optional. Bump this when Grok raises its floor.
- */
-const GROK_CLIENT_VERSION = "0.2.112";
-
-function build(id: BackendId): Backend {
+function build(id: BackendId, maskEnabled: boolean): Backend {
   switch (id) {
     case "claude-max":
-      return new AnthropicBackend();
+      return new AnthropicBackend(maskEnabled);
 
     case "codex":
-      return new CodexBackend();
+      return new CodexBackend(maskEnabled);
 
     case "zai":
       return new OpenAICompatibleBackend({
@@ -37,7 +30,10 @@ function build(id: BackendId): Backend {
         baseUrl: "https://api.z.ai/api/coding/paas/v4",
         auth: async () => {
           const credential = await getFreshCredential("zai");
-          return { token: credential.token, headers: credential.headers };
+          return {
+            token: credential.token,
+            headers: { ...maskHeaders("zai", maskEnabled), ...credential.headers },
+          };
         },
         healthModel: "glm-5.2",
       });
@@ -49,9 +45,11 @@ function build(id: BackendId): Backend {
         baseUrl: "https://cli-chat-proxy.grok.com/v1",
         auth: async () => {
           const credential = await getFreshCredential("grok");
-          return { token: credential.token, headers: credential.headers };
+          return {
+            token: credential.token,
+            headers: { ...maskHeaders("grok", maskEnabled), ...credential.headers },
+          };
         },
-        staticHeaders: { "x-grok-client-version": GROK_CLIENT_VERSION },
         healthModel: "grok-4.5",
       });
 
@@ -64,12 +62,12 @@ function build(id: BackendId): Backend {
           const credential = await getFreshCredential("openrouter");
           return {
             token: credential.token,
+            // OpenRouter is an official metered API: retain honest attribution
+            // regardless of subscription-backend header emulation.
             headers: {
+              ...openRouterAttributionHeaders(),
+              ...maskHeaders("openrouter", maskEnabled),
               ...credential.headers,
-              // OpenRouter attribution headers. Optional, but they keep usage
-              // attributable in the dashboard.
-              "HTTP-Referer": "https://github.com/proofofwork-agency/sublet",
-              "X-Title": "sublet",
             },
           };
         },
@@ -78,17 +76,18 @@ function build(id: BackendId): Backend {
   }
 }
 
-const cache = new Map<BackendId, Backend>();
+const cache = new Map<string, Backend>();
 
-export function getBackend(id: BackendId): Backend {
-  const existing = cache.get(id);
+export function getBackend(id: BackendId, maskEnabled = false): Backend {
+  const key = `${id}:${maskEnabled ? "mask" : "required"}`;
+  const existing = cache.get(key);
   if (existing) return existing;
-  const backend = build(id);
-  cache.set(id, backend);
+  const backend = build(id, maskEnabled);
+  cache.set(key, backend);
   return backend;
 }
 
-export function requireBackend(id: BackendId): Backend {
+export function requireBackend(id: BackendId, maskEnabled = false): Backend {
   try {
     // Resolving the credential here turns a missing login into a clear 404 at
     // request time rather than an opaque failure deeper in the call.
@@ -99,7 +98,7 @@ export function requireBackend(id: BackendId): Backend {
       "backend_unavailable",
     );
   }
-  return getBackend(id);
+  return getBackend(id, maskEnabled);
 }
 
 export function resetBackendCache(): void {

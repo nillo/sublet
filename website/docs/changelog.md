@@ -34,10 +34,13 @@ guarantee.
 
 - The HTTP server is split into focused handlers and shared request lifecycle
   modules.
+- Optional CLI-like header emulation is available through `--mask` or
+  `SUBLET_MASK=1`. It is disabled by default, scoped per proxy and does not
+  change OpenRouter attribution.
 - Optional rotating JSONL logs are owner-only and available to safe aggregate
   reporting in `sublet doctor`.
 - Capability evidence is dated, hash-checked and freshness-gated.
-- The keyless regression suite contains 214 tests.
+- The keyless regression suite contains 231 tests.
 - Release automation adds pinned actions, security scans, SBOM, checksums,
   provenance and a clean consumer-install check.
 

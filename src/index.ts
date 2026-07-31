@@ -24,6 +24,18 @@ export { computeCost, perTokenString, toOpenRouterModel, modelsResponse } from "
 export type { PricingMode, CostBreakdown } from "./catalog/pricing.ts";
 
 export { getBackend, requireBackend } from "./backends/registry.ts";
+export {
+  PROVIDER_MASKS,
+  FALLBACK_CLI_VERSIONS,
+  maskHeaders,
+  maskStatusLine,
+  maskVersionReport,
+  discoverCliVersions,
+  setCliVersions,
+  getCliVersions,
+  parseCliVersion,
+} from "./backends/mask.ts";
+export type { ProviderMask, CliTool, CliVersionInfo, CliVersionMap } from "./backends/mask.ts";
 export type {
   Backend, BackendId, CompletionRequest, CompletionResult, CompletionDelta,
   TokenUsage, ToolCall, NormalizedMessage, NormalizedTool, ResponseFormat, Effort,

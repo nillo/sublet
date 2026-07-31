@@ -19,6 +19,7 @@ import { availableBackends } from "./auth/store.ts";
 import { modelsResponse } from "./catalog/pricing.ts";
 import { catalogEntries, ensureCatalog } from "./catalog/openrouter-catalog.ts";
 import { anthropicModelsResponse } from "./anthropic/respond.ts";
+import { discoverCliVersions } from "./backends/mask.ts";
 import { BACKEND_IDS, MODELS, providersFor } from "./catalog/models.ts";
 import { createLogger } from "./runtime/log.ts";
 import { Limiter } from "./runtime/limiter.ts";
@@ -157,6 +158,10 @@ export function runProxy(overrides: Partial<ProxyConfig> = {}): Promise<ProxyHan
   const config = loadConfig(overrides);
   assertBindSafety(config);
   assertDefaultModel(config);
+  // When masking, stamp UA / client-version from the CLIs installed on this
+  // machine so we do not ship a stale hardcoded version. Missing CLIs fall
+  // back to last measured defaults — discovery never fails startup.
+  if (config.mask) discoverCliVersions();
   // Warm the metered catalogue in the background so the first uncatalogued
   // request does not pay the fetch. Failure is non-fatal by design.
   if (config.meteredFallback) void ensureCatalog();

@@ -24,6 +24,54 @@ Environment variables, with CLI flags layered over them.
 | `SUBLET_METERED_FALLBACK` | — | on (`0` disables) |
 | `SUBLET_REASONING_BUDGET_GUARD` | — | on (`0` disables) |
 | `SUBLET_MAX_BODY_BYTES` | — | 32 MiB |
+| `SUBLET_MASK` | `--mask` / `--no-mask` | off (`1` / `--mask` enables CLI-like headers) |
+
+## Client header emulation (`SUBLET_MASK`)
+
+Some subscription backends require protocol or client-version headers. Those
+required values and the optional CLI-like header profiles live in one place:
+`src/backends/mask.ts` (`PROVIDER_MASKS`).
+
+`--mask` is opt-in and changes HTTP headers only. It does not reproduce a CLI's
+TLS stack, compression, request body, timing or session lifecycle. Do not treat
+it as an anti-detection or terms-compliance guarantee.
+
+### Version discovery
+
+With mask **on**, `serve` / `doctor` run each local CLI once:
+
+| tool | command | feeds backend(s) |
+|---|---|---|
+| `claude --version` | → | `claude-max` UA |
+| `codex --version` | → | `codex` UA / `version` |
+| `grok --version` | → | `grok` `x-grok-client-version` + UA |
+| `opencode --version` | → | `zai` UA |
+
+That version is substituted into header templates (`claude-cli/${version} …`,
+`grok-shell/${version} …`, …). If a binary is missing, sublet falls back to the
+last measured defaults in `FALLBACK_CLI_VERSIONS` (not an error).
+
+This is **not** "run the CLI for every request" — only a one-shot version probe
+at startup, then the version string is reused on outbound proxy requests.
+
+| backend | always sent (required) | when mask is on |
+|---|---|---|
+| `claude-max` | `anthropic-version`, OAuth betas, Claude Code system prefix | versioned `user-agent`, `x-app`, fuller beta list |
+| `codex` | `OpenAI-Beta`, `accept: text/event-stream` | `originator: codex_exec`, versioned UA |
+| `grok` | versioned `x-grok-client-version` | `grok-shell` UA, `x-grok-client-identifier/mode` |
+| `zai` | — | OpenCode-shaped UA + attribution |
+| `openrouter` | honest Sublet attribution | no optional emulation |
+
+```bash
+bunx sublet serve              # required headers only; no CLI probes
+bunx sublet serve --mask       # opt-in header emulation + CLI version probes
+SUBLET_MASK=1 bunx sublet serve
+bunx sublet doctor --mask      # prints discovered versions + emulated surface
+```
+
+Leaving mask off does **not** strip headers the upstream needs to accept the
+call (Grok client-version, Anthropic OAuth beta, Codex Responses beta), and it
+does not execute local CLI binaries.
 
 ## Seeing which route a request took
 
