@@ -40,13 +40,8 @@ Bun + TypeScript. **Zero runtime dependencies.**
 
 > **v0.3.0:** localhost CSRF/DNS-rebinding protection, unknown-model 400s by
 > default, cross-process credential refresh locking, authenticated operational
-> health, rotating JSONL logs and a hardened release pipeline. See the
-> [changelog](CHANGELOG.md).
->
-> Optional per-provider CLI-like header emulation lives in
-> `src/backends/mask.ts` and is enabled with `SUBLET_MASK=1` or `--mask`
-> (default off). It is best-effort header compatibility, not an
-> anti-detection guarantee.
+> health, rotating JSONL logs, opt-in CLI-like header emulation (`--mask`), and a
+> hardened release pipeline. See the [changelog](CHANGELOG.md).
 
 > [!IMPORTANT]
 > **Read [DISCLAIMER.md](DISCLAIMER.md) before using this.**
@@ -216,21 +211,98 @@ rebinding.
 
 ## Configuration
 
-| env | default |
-|---|---|
-| `SUBLET_HOST` / `SUBLET_PORT` | `127.0.0.1` / `8788` |
-| `SUBLET_TOKEN` | none — required to bind a public interface |
-| `SUBLET_PRICING` | `list` (or `zero`) |
-| `SUBLET_DEFAULT_MODEL` | `anthropic/claude-haiku-4.5` |
-| `SUBLET_MODEL_SUBSTITUTION` | off (`1` enables unknown-model substitution) |
-| `SUBLET_METERED_FALLBACK` | on (`0` = subscription-only) |
-| `SUBLET_MAX_CONCURRENCY` | `4` |
-| `SUBLET_LOG` | `info` |
-| `SUBLET_LOG_FILE` | none; enables owner-only rotating JSONL |
-| `SUBLET_LOG_MAX_BYTES` / `SUBLET_LOG_KEEP` | `10485760` / `3` |
+| env | flag | default |
+|---|---|---|
+| `SUBLET_HOST` / `SUBLET_PORT` | `--host` / `--port` | `127.0.0.1` / `8788` |
+| `SUBLET_TOKEN` | `--token` | none — required to bind a public interface |
+| `SUBLET_PRICING` | `--pricing` | `list` (or `zero`) |
+| `SUBLET_DEFAULT_MODEL` | — | `anthropic/claude-haiku-4.5` |
+| `SUBLET_MODEL_SUBSTITUTION` | `--substitute-unknown` | off (`1` enables unknown-model substitution) |
+| `SUBLET_METERED_FALLBACK` | — | on (`0` = subscription-only) |
+| `SUBLET_MAX_CONCURRENCY` | `--concurrency` | `4` |
+| `SUBLET_LOG` | `--log` | `info` |
+| `SUBLET_LOG_FILE` | `--log-file` | none; enables owner-only rotating JSONL |
+| `SUBLET_LOG_MAX_BYTES` / `SUBLET_LOG_KEEP` | `--log-max-bytes` / `--log-keep` | `10485760` / `3` |
+| `SUBLET_MASK` | `--mask` / `--no-mask` | off — opt-in CLI-like header emulation |
 
 Binding a non-loopback address without `SUBLET_TOKEN` is a **startup error**, not
 a warning: the process holds live subscription credentials.
+
+### Client header emulation (`--mask`)
+
+Subscription backends are picky about more than the bearer token. Some refuse
+calls without a protocol beta flag or a minimum client-version header. Others
+tolerate bare requests but behave better when the proxy looks closer to their
+CLI.
+
+All of that lives in one place: [`src/backends/mask.ts`](src/backends/mask.ts)
+(`PROVIDER_MASKS`). There are two layers per backend:
+
+| layer | when | purpose |
+|---|---|---|
+| **required** | always | Protocol / version headers the upstream rejects without. Sent with mask off. |
+| **mask** | only with `--mask` / `SUBLET_MASK=1` | Best-effort CLI-like identity (User-Agent, originator, stainless, session ids, fuller betas). |
+
+```bash
+bunx sublet serve              # required headers only; no CLI probes
+bunx sublet serve --mask       # opt-in CLI-like headers + one-shot version probes
+SUBLET_MASK=1 bunx sublet serve
+bunx sublet doctor --mask      # print discovered CLI versions + header surface
+```
+
+**This changes HTTP headers only.** It does not reproduce a CLI's TLS stack,
+compression, request body, timing or session lifecycle. Treat it as header
+compatibility, not an anti-detection or terms-compliance guarantee. Default is
+**off** so upgrades never silently change the identity presented upstream.
+
+#### Version discovery
+
+With mask **on**, `serve` / `doctor` run each local CLI once at startup and
+cache the result. That string is substituted into header templates
+(`${version}`, plus platform tokens like `${arch}`). Missing binaries fall back
+to last measured defaults — not an error.
+
+| tool | command | feeds |
+|---|---|---|
+| Claude Code | `claude --version` | `claude-max` User-Agent |
+| Codex | `codex --version` | `codex` User-Agent / `version` |
+| Grok | `grok --version` | `grok` `x-grok-client-version` + User-Agent |
+| OpenCode | `opencode --version` | `zai` User-Agent |
+
+Doctor prints the source of each version (`from local CLI`, `fallback`, or
+`pinned`). Serve's banner shows e.g. `mask=on (claude=2.1.220 codex=0.146.0 …)`
+or `mask=off (required headers only)`.
+
+#### Headers by backend
+
+Authorization and `content-type` stay in the backend clients. Everything below
+is what `maskHeaders()` merges on top.
+
+| backend | always sent (required) | when mask is on |
+|---|---|---|
+| **claude-max** | `anthropic-version: 2023-06-01`; OAuth / Claude Code `anthropic-beta` set; Claude Code **system prefix** on the first system block | Versioned `user-agent` (`claude-cli/${version} …`), `x-app: cli`, fuller beta union, stainless headers (`x-stainless-*`), `anthropic-dangerous-direct-browser-access` |
+| **codex** | `OpenAI-Beta: responses=experimental`; `accept: text/event-stream`; credential also carries `chatgpt-account-id` | `originator: codex_exec`, versioned User-Agent, `version`, `x-codex-beta-features`, process-stable `session-id` / `thread-id` / `x-client-request-id` |
+| **grok** | versioned `x-grok-client-version` (426 without it) | `grok-shell` User-Agent, `x-grok-client-identifier`, `x-grok-client-mode: headless`, `x-authenticateresponse` |
+| **zai** | — | OpenCode-shaped User-Agent + `originator: opencode` |
+| **openrouter** | honest Sublet attribution (`HTTP-Referer`, `X-Title: sublet`) | no optional emulation — metered API keeps real attribution |
+
+Notes that bite in practice:
+
+- **Grok required version is not optional.** Mask off still sends
+  `x-grok-client-version` (from cache/fallback). Mask on additionally probes
+  `grok --version` so the value tracks your install.
+- **Claude Max system prefix is always applied** when defined (`You are Claude
+  Code…`). Subscription OAuth expects that shape; it is not gated on `--mask`.
+- **Anthropic betas are unioned**, not replaced, when both required and mask
+  lists are present — so turning mask on does not drop tool-streaming flags.
+- **Codex does not send** `x-openai-internal-codex-responses-lite` alone; the
+  real CLI only pairs that with a full `reasoning.context=all_turns` body, and
+  the header alone 400s.
+- **OpenRouter is never spoofed.** Optional mask is empty for that backend.
+
+Profiles are sourced from live CLI captures (`scripts/capture-cli-headers.ts`,
+`artifacts/cli-header-capture.json`). Re-run the capture script when upstreams
+start rejecting headers again.
 
 ### Seeing which route a request took
 
@@ -290,7 +362,7 @@ printing messages, model names or request ids.
 ## Development
 
 ```bash
-bun run check     # typecheck + 214 tests, no network
+bun run check     # typecheck + 231 tests, no network
 bun run matrix    # live: every model × route × capability
 bun run evidence:check    # fixture hashes + route references
 bun run evidence:release  # also requires evidence newer than 30 days

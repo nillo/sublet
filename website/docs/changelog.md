@@ -35,8 +35,10 @@ guarantee.
 - The HTTP server is split into focused handlers and shared request lifecycle
   modules.
 - Optional CLI-like header emulation is available through `--mask` or
-  `SUBLET_MASK=1`. It is disabled by default, scoped per proxy and does not
-  change OpenRouter attribution.
+  `SUBLET_MASK=1`. It is disabled by default; required protocol headers still
+  go out without it; local CLIs are probed only when mask is on; OpenRouter
+  keeps honest Sublet attribution. Full header tables live under
+  [Configuration](/docs/configuration#client-header-emulation-sublet_mask).
 - Optional rotating JSONL logs are owner-only and available to safe aggregate
   reporting in `sublet doctor`.
 - Capability evidence is dated, hash-checked and freshness-gated.

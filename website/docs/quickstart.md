@@ -36,6 +36,12 @@ bun run serve
 There is nothing to configure. `sublet` reads the credentials your CLIs already
 wrote — **read-only, and never written back**.
 
+Required protocol headers (Grok client-version, Anthropic OAuth betas, Codex
+Responses beta) go out automatically. Optional CLI-like identity headers are
+**off by default**; enable with `--mask` or `SUBLET_MASK=1` when you want
+User-Agent / originator emulation. See
+[Configuration → Client header emulation](/docs/configuration#client-header-emulation-sublet_mask).
+
 ## After you re-login to a CLI
 
 Nothing to restart. The proxy keeps its own refreshed copy of each credential,
@@ -99,11 +105,12 @@ curl http://127.0.0.1:8788/v1/chat/completions \
 
 | command | does |
 |---|---|
-| `bun run serve` | start the proxy |
+| `bun run serve` | start the proxy (`--mask` for CLI-like headers) |
 | `bun run doctor` | credential status, renewal health, live backend probes |
+| `bunx sublet doctor --mask` | also prints CLI versions + emulated header surface |
 | `bun run models` | catalogue with prices, capabilities and routes |
 | `bun run matrix` | live: every model × route × chat/stream/tools/schema |
-| `bun run check` | typecheck + 214 tests, no network |
+| `bun run check` | typecheck + 231 tests, no network |
 | `bun run build` | produce `dist/cli.js` |
 
 ## Credentials

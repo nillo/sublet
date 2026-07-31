@@ -29,8 +29,9 @@ point-in-time evidence, not an availability guarantee.
 - Split the HTTP server into request handlers and shared HTTP/completion
   plumbing.
 - Add opt-in, per-proxy CLI-like header emulation through `--mask` /
-  `SUBLET_MASK=1`. Required protocol headers remain enabled without it; disabled
-  mode does not probe local CLIs, and OpenRouter keeps honest attribution.
+  `SUBLET_MASK=1` (`src/backends/mask.ts`). Required protocol headers remain
+  enabled without it; disabled mode does not probe local CLIs; OpenRouter keeps
+  honest attribution. Documented in README and website configuration docs.
 - Add optional owner-only rotating JSONL logs through `SUBLET_LOG_FILE`,
   `SUBLET_LOG_MAX_BYTES` and `SUBLET_LOG_KEEP`.
 - Add safe 24-hour log aggregates to `sublet doctor`.

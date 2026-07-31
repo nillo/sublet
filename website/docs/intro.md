@@ -56,6 +56,11 @@ The **model slug** picks the destination; the **wire format** is just the
 language the client happens to speak. That is why Claude Code — an Anthropic
 client — can run against your z.ai plan.
 
+Outbound identity is separate from both. Required protocol headers (client
+version, OAuth betas) always go out; optional CLI-like User-Agent / originator
+emulation is opt-in via `--mask` / `SUBLET_MASK=1`. See
+[Configuration](/docs/configuration#client-header-emulation-sublet_mask).
+
 ## What makes it non-trivial
 
 Every capability flag in the catalogue was measured against live endpoints rather
