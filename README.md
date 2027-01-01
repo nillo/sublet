@@ -58,31 +58,16 @@ Bun + TypeScript. **Zero runtime dependencies.**
 
 ## Install
 
-`@proofofwork-agency/sublet` is published to **GitHub Packages** and is
-**private to the proofofwork-agency organisation** — it is not on the public npm
-registry, and `npm install` without the steps below will 404 rather than reach
-some other package of the same name.
-
-You need a GitHub token with the `read:packages` scope, and membership of the
-org. A classic PAT works; so does `gh auth token` if your CLI login already
-carries the scope.
+You need [Bun](https://bun.sh) 1.1 or newer, and at least one of the coding-plan
+CLIs already logged in.
 
 ```bash
-echo "@proofofwork-agency:registry=https://npm.pkg.github.com" >> ~/.npmrc
-echo "//npm.pkg.github.com/:_authToken=$(gh auth token)" >> ~/.npmrc
-bun add @proofofwork-agency/sublet
+git clone https://github.com/nillo/sublet.git
+cd sublet
+bun install
+bun run doctor    # check every credential, probe every backend
+bun run serve     # 127.0.0.1:8788
 ```
-
-`~/.npmrc` then holds a live token, so keep it at mode 600. In CI, prefer
-`NODE_AUTH_TOKEN` with a job-scoped `packages: read` permission over writing the
-file.
-
-```bash
-bunx sublet doctor    # check every credential, probe every backend
-bunx sublet serve     # 127.0.0.1:8788
-```
-
-Or from a checkout: `bun install && bun run serve`.
 
 No configuration. It reads the credentials your CLIs already wrote — **read-only,
 never written back**.

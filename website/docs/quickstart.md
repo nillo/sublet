@@ -13,20 +13,8 @@ logged in.
 
 ## Install and run
 
-From the private package registry, once your `~/.npmrc` carries a GitHub token
-with `read:packages`:
-
 ```bash
-echo "@proofofwork-agency:registry=https://npm.pkg.github.com" >> ~/.npmrc
-bun add @proofofwork-agency/sublet
-bunx sublet doctor    # check every credential, probe every backend
-bunx sublet serve     # 127.0.0.1:8788
-```
-
-Or from a checkout:
-
-```bash
-git clone https://github.com/proofofwork-agency/sublet.git
+git clone https://github.com/nillo/sublet.git
 cd sublet
 bun install
 bun run doctor
