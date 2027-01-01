@@ -1,7 +1,7 @@
 # Disclaimer and conditions of use
 
 **Read this before using `sublet`.** It is not legal advice, and it does not
-create any warranty or obligation on the part of ProofOfWork Agency. Use of this
+create any warranty or obligation on the part of the sublet authors. Use of this
 software is governed by the [Apache License 2.0](LICENSE), whose Sections 7
 (Disclaimer of Warranty) and 8 (Limitation of Liability) apply in full.
 
@@ -35,7 +35,7 @@ Consequences can include, without limitation:
 
 **You alone are responsible** for reviewing and complying with the terms of every
 service you direct this software to use, and for any consequence of doing so.
-ProofOfWork Agency accepts no responsibility for any such consequence.
+The sublet authors accept no responsibility for any such consequence.
 
 If you are unsure whether your intended use is permitted, do not use this
 software until you have obtained your own legal advice or written confirmation

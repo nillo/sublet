@@ -1,7 +1,7 @@
 // @ts-check
 const { themes } = require("prism-react-renderer");
 
-const ORG = "proofofwork-agency";
+const ORG = "nillo";
 const REPO = "sublet";
 
 /** @type {import('@docusaurus/types').Config} */
@@ -75,12 +75,11 @@ const config = {
               { label: "Changelog", to: "/docs/changelog" },
               { label: "License & disclaimer", to: "/docs/license" },
               { label: "GitHub", href: `https://github.com/${ORG}/${REPO}` },
-              { label: "ProofOfWork Agency", href: `https://github.com/${ORG}` },
             ],
           },
         ],
         copyright:
-          `Apache-2.0 © ${new Date().getFullYear()} ProofOfWork Agency. ` +
+          `Apache-2.0 © ${new Date().getFullYear()} the sublet authors. ` +
           `Not affiliated with Anthropic, OpenAI, Z.ai, xAI or OpenRouter.`,
       },
       prism: {

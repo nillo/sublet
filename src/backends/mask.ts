@@ -445,7 +445,7 @@ export function maskSystemPrefix(backend: BackendId): string | null {
 /** Honest OpenRouter attribution, independent of optional header emulation. */
 export function openRouterAttributionHeaders(): Record<string, string> {
   return {
-    "HTTP-Referer": "https://github.com/proofofwork-agency/sublet",
+    "HTTP-Referer": "https://github.com/nillo/sublet",
     "X-Title": "sublet",
   };
 }

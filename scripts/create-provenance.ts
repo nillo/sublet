@@ -26,11 +26,11 @@ const statement = {
   predicateType: "https://slsa.dev/provenance/v1",
   predicate: {
     buildDefinition: {
-      buildType: "https://github.com/proofofwork-agency/sublet/.github/workflows/release.yml@v1",
+      buildType: "https://github.com/nillo/sublet/.github/workflows/release.yml@v1",
       externalParameters: { sourceCommit: commit },
       internalParameters: {},
       resolvedDependencies: [{
-        uri: "git+https://github.com/proofofwork-agency/sublet",
+        uri: "git+https://github.com/nillo/sublet",
         digest: { gitCommit: commit },
       }],
     },

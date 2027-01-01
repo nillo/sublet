@@ -18,15 +18,14 @@
     "subscription",
     "bun"
   ],
-  "homepage": "https://proofofwork-agency.github.io/sublet/",
+  "homepage": "https://github.com/nillo/sublet#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/proofofwork-agency/sublet.git"
+    "url": "git+https://github.com/nillo/sublet.git"
   },
   "bugs": {
-    "url": "https://github.com/proofofwork-agency/sublet/issues"
+    "url": "https://github.com/nillo/sublet/issues"
   },
-  "author": "ProofOfWork Agency (https://github.com/proofofwork-agency)",
   "license": "Apache-2.0",
   "type": "module",
   "packageManager": "bun@1.3.14",

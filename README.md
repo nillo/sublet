@@ -7,12 +7,11 @@
 One local endpoint speaking OpenAI, OpenRouter and Anthropic - backed by the
 subscriptions you already pay for.
 
-[**Documentation**](https://proofofwork-agency.github.io/sublet/) ·
-[Quick start](https://proofofwork-agency.github.io/sublet/docs/quickstart) ·
-[Findings](https://proofofwork-agency.github.io/sublet/docs/findings) ·
-[Changelog](https://proofofwork-agency.github.io/sublet/docs/changelog)
+[**Documentation**](website/docs/intro.md) ·
+[Quick start](website/docs/quickstart.md) ·
+[Findings](website/docs/findings.md) ·
+[Changelog](website/docs/changelog.md)
 
-[![docs](https://img.shields.io/badge/docs-github.io-1f6feb)](https://proofofwork-agency.github.io/sublet/)
 [![tests](https://img.shields.io/badge/tests-231%20passing-2ea043)](#development)
 [![runtime deps](https://img.shields.io/badge/runtime%20deps-0-2ea043)](#)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
@@ -159,7 +158,7 @@ apps that expose a model textbox and nothing else, which is most of them.
 ## What it handles for you
 
 Every item was found by probing the real endpoints, not by reading docs. Full
-evidence in [the findings doc](https://proofofwork-agency.github.io/sublet/docs/findings).
+evidence in [the findings doc](website/docs/findings.md).
 
 - **`temperature` is dropped where it would 400.** Opus 5, Sonnet 5 and GPT-5.6
   reject it — while OpenRouter's own catalogue *claims* it is supported.
@@ -384,7 +383,7 @@ bun`, so the package requires Bun at runtime — `engines.bun` says so.
 
 ## License
 
-[Apache License 2.0](LICENSE) © [ProofOfWork Agency](https://github.com/proofofwork-agency).
+[Apache License 2.0](LICENSE) © the sublet authors.
 See [NOTICE](NOTICE) for trademark and affiliation statements, and
 [DISCLAIMER.md](DISCLAIMER.md) for the conditions that accompany use.
 

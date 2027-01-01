@@ -6,12 +6,12 @@ sidebar_position: 9
 
 # License and disclaimer
 
-`sublet` is licensed under the [Apache License, Version 2.0](https://github.com/proofofwork-agency/sublet/blob/main/LICENSE).
-Copyright 2026 [ProofOfWork Agency](https://github.com/proofofwork-agency).
+`sublet` is licensed under the [Apache License, Version 2.0](https://github.com/nillo/sublet/blob/main/LICENSE).
+Copyright 2026 the sublet authors.
 
 This page reproduces the conditions that accompany use. It is **not legal
-advice**, and it creates no warranty or obligation on the part of ProofOfWork
-Agency. Sections 7 (Disclaimer of Warranty) and 8 (Limitation of Liability) of
+advice**, and it creates no warranty or obligation on the part of the sublet
+authors. Sections 7 (Disclaimer of Warranty) and 8 (Limitation of Liability) of
 the License apply in full.
 
 ## No affiliation or endorsement
